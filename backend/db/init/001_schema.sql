@@ -1,0 +1,7 @@
+-- Database schema for La LibrAIrie.
+--
+-- CREATE TABLE statements placeholder.
+--
+-- Note:
+-- Files in this folder run automatically when the database is first created.
+-- To re-run them after changes: docker compose down -v && docker compose up -d

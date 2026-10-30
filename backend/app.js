@@ -1,0 +1,35 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const db = require('./db/pool');
+const { notFound, errorHandler } = require('./helpers/errorHandler');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
+app.use(express.json());
+app.use(cors());
+
+// Health check
+// Confirms the server and database are both working
+app.get('/api/health', async (req, res, next) => {
+  try {
+    const result = await db.query('SELECT NOW() AS time');
+    res.json({ status: 'ok', database: 'connected', time: result.rows[0].time });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Module routes
+// Add each route as it is built
+// app.use('/api/books', require('./routes/catalog'));
+// app.use('/api', require('./routes/bookshelf'));
+// app.use('/api', require('./routes/history'));
+
+// Error handling
+app.use(notFound);
+app.use(errorHandler);
+
+app.listen(PORT, () => console.log(`La LibrAIrie API listening on port ${PORT}`));
