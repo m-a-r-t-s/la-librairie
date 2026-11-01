@@ -24,7 +24,7 @@ app.get('/api/health', async (req, res, next) => {
 
 // Module routes
 // Add each route as it is built
-// app.use('/api/books', require('./routes/catalog'));
+app.use('/api/books', require('./routes/catalog'));
 // app.use('/api', require('./routes/bookshelf'));
 // app.use('/api', require('./routes/history'));
 
