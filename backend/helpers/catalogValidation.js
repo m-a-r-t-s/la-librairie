@@ -10,7 +10,7 @@ const MAX_TERM_LENGTH = 200;
 function parseSearchQuery(query) {
   const unknown = Object.keys(query).filter((key) => !SEARCH_PARAMS.includes(key));
   if (unknown.length) {
-    throw new ApiError(400, `Unknown query parameter(s): ${unknown.join(', ')}`, { allowed: SEARCH_PARAMS });
+    throw new ApiError(400, `Unknown query parameter(s): ${unknown.join(', ')}`, [`Allowed parameters: ${SEARCH_PARAMS.join(', ')}`]);
   }
 
   const terms = {};
