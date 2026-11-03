@@ -2,6 +2,10 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const db = require('./db/pool');
+const fs = require('fs');
+const path = require('path');
+const YAML = require('yaml');
+const swaggerUi = require('swagger-ui-express');
 const { notFound, errorHandler } = require('./helpers/errorHandler');
 
 const app = express();
@@ -22,9 +26,13 @@ app.get('/api/health', async (req, res, next) => {
   }
 });
 
+// API documentation generated from the OpenAPI contract
+const spec = YAML.parse(fs.readFileSync(path.join(__dirname, 'openapi.yaml'), 'utf8'));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(spec));
+
 // Module routes
 // Add each route as it is built
-// app.use('/api/books', require('./routes/catalog'));
+app.use('/api/books', require('./routes/catalog'));
 // app.use('/api', require('./routes/bookshelf'));
 // app.use('/api', require('./routes/history'));
 
