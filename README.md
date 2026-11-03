@@ -1,27 +1,145 @@
 # La LibrAIrie
 
-Team project for TCSS 559
+**TCSS 559 – Group Project.** A book discovery and reading-tracking application.
+La LibrAIrie's backend wraps the Open Library catalog with normalized, cached
+results, manages users' shelves and reading history, and is designed to support an
+AI Reading Concierge that uses these APIs as tools.
 
-**Prerequisites:** Node.js 18+ and Docker Desktop.
+The backend is a modular Express monolith (Catalog, Bookshelf, History, and
+Recommendation modules) backed by PostgreSQL, and runs in Docker.
 
-## Running the code locally
+## Project structure
 
-1. Start Docker Desktop.
-2. From the repo root, start PostgreSQL:
-   ```
-   docker compose up -d
-   ```
-3. Install packages and create your env file:
-   ```
-   cd code
-   npm install
-   cp .env.example .env
-   ```
-4. Start the dev server:
-   ```
-   npm run dev
-   ```
-5. Check it works: GET http://localhost:3000/api/health should return `"database": "connected"`.
+```
+la-librairie/
+├── code/              Node.js/Express backend
+│   ├── app.js           Express app: middleware, routes, error handling
+│   ├── routes/          URI and method → controller mappings
+│   ├── controllers/     Request/response handling
+│   ├── services/        Business logic, Open Library client, database queries
+│   ├── helpers/         Validation, error classes, error-handling middleware
+│   ├── db/pool.js       PostgreSQL connection pool
+│   ├── openapi.yaml     OpenAPI 3.1 specification (served at /api-docs)
+│   └── .env.example     Variables for running the backend without Docker
+├── data/
+│   ├── init/            Schema (001_schema.sql) and sample data (002_seed.sql)
+│   └── tests/           invalid_samples.sql: inserts the constraints must reject
+├── tests/             Exported Postman collection
+├── deploy/            Dockerfile, Docker ignore rules, deployment instructions
+├── docker-compose.yml Local stack: PostgreSQL + API
+└── .env.example       Variables for Docker Compose
+```
 
-Database schema files go in `data/init/`. To reset the database and re-run them:
-`docker compose down -v && docker compose up -d`
+## Prerequisites
+
+- **Docker Desktop** (running)
+- **Node.js 18+** and npm (only needed to run the backend outside Docker)
+
+## 1. Configure
+
+Both `.env` files are git-ignored; credentials are never committed or built into the image.
+
+```
+cp .env.example .env              # for Docker Compose
+cp code/.env.example code/.env    # for running the backend with npm
+```
+
+Choose a local password and use the **same** user, password, and database name in both
+files (in `code/.env` it is part of `DATABASE_URL`).
+
+| Variable | File | Purpose |
+|---|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `.env` | Database credentials for Docker Compose |
+| `DATABASE_URL` | `code/.env` | PostgreSQL connection string for the backend |
+| `PORT` | both | Port the API listens on (default 3000) |
+
+## 2. Run with Docker (database + API)
+
+From the repo root:
+
+```
+docker compose up --build -d     # build the API image and start both containers
+docker compose ps                # both running; the API reports (healthy)
+docker compose logs api          # view the API's logs
+docker compose down              # stop (data is kept)
+docker compose down -v           # stop AND delete the database (schema and sample data reload on next start)
+```
+
+The first start creates the database and loads `data/init/` automatically.
+The API is then at **http://localhost:3000**, with interactive documentation at
+**http://localhost:3000/api-docs**.
+
+### Build and run the API image on its own
+
+With the database running (`docker compose up -d db`):
+
+```
+docker build -f deploy/Dockerfile -t la-librairie-api code
+docker run --rm --init -p 3001:3000 -e PORT=3000 -e DATABASE_URL=postgres://<user>:<password>@host.docker.internal:5432/<database> la-librairie-api
+```
+
+This serves the API at http://localhost:3001. `host.docker.internal` lets the container
+reach the database on your machine (Docker Desktop). The build context is `code/`; the
+ignore rules for this build are in `deploy/Dockerfile.dockerignore`, which Docker reads
+because it sits next to the Dockerfile.
+
+## 3. Run the backend without Docker (for development)
+
+Start only the database in Docker, then run the backend with automatic restarts:
+
+```
+docker compose up -d db
+cd code
+npm install
+npm run dev
+```
+
+Stop the API container first (`docker compose stop api`) if it is running, since both use port 3000.
+
+## 4. Database
+
+- **Schema and sample data:** `data/init/001_schema.sql` and `data/init/002_seed.sql`
+  run automatically when the database is first created. To reset and reload them:
+  `docker compose down -v && docker compose up -d`.
+- **Sample data** includes edge cases: a book with no authors and no cover, and an empty shelf.
+- **Constraint tests:** each statement in `data/tests/invalid_samples.sql` should be rejected
+  (duplicate shelf entry, rating outside 1–5, invalid status):
+
+  ```
+  docker exec -i librairie-db psql -U <user> -d <database> < data/tests/invalid_samples.sql
+  ```
+
+## 5. Test the API
+
+- **Postman:** import the collection from `tests/` and run the requests against
+  `http://localhost:3000`.
+- **Swagger UI:** open http://localhost:3000/api-docs and use **Try it out**.
+- **Quick checks:**
+
+  ```
+  curl http://localhost:3000/api/health
+  curl "http://localhost:3000/api/books/search?q=the%20hobbit&limit=3"
+  curl -i http://localhost:3000/api/books/OL45804W
+  ```
+
+## Endpoints and status
+
+| Method | Path | Purpose | Status |
+|---|---|---|---|
+| GET | `/api/health` | Server and database status | ✅ Done |
+| GET | `/api/books/search` | Search Open Library; normalized, cached results (`q`, `author`, `subject`, `limit`) | ✅ Done |
+| GET | `/api/books/{workId}` | Book details from cache, or fetched and cached (`X-Cache: HIT/MISS`) | ✅ Done |
+| POST | `/api/shelves/{shelfId}/books` | Add a book to a shelf (201; 409 if already on the shelf) | 🚧 Phase II, in progress |
+| GET | `/api/users/{userId}/history` | Filtered reading history across all shelves | 🚧 Phase II, in progress |
+
+**Planned for Phase III:** shelf management (create, list, update, and remove entries), the
+AI Reading Concierge (`POST /api/users/{userId}/recommendations` and approving or rejecting
+recommendations), the frontend, an API gateway with Catalog and Recommendation as
+independent services, and a Google Books fallback for catalog lookups.
+
+## Deployment
+
+The API is deployed on Render from `deploy/Dockerfile`. See `deploy/` for the
+deployment steps and configuration.
+
+**Deployed API:** _URL to be added after deployment._
