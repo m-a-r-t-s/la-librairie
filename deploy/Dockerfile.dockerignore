@@ -1,0 +1,11 @@
+# Docker ignore rules for deploy/Dockerfile.
+# Docker reads a file named <Dockerfile>.dockerignore next to the Dockerfile.
+# These rules apply even though the build context is code/.
+
+node_modules
+npm-debug.log
+.env
+.env.*
+!.env.example
+.git
+.DS_Store

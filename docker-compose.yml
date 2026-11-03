@@ -1,16 +1,38 @@
+# Local development stack: PostgreSQL + the La LibrAIrie API.
+# Credentials come from the git-ignored .env file in this folder (copy .env.example).
 services:
   db:
     image: postgres:16
     container_name: librairie-db
     environment:
-      POSTGRES_USER: librairie
-      POSTGRES_PASSWORD: librairie
-      POSTGRES_DB: librairie
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./data/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./code
+      dockerfile: ../deploy/Dockerfile
+    container_name: librairie-api
+    environment:
+      # Inside Docker, the database host is the service name "db" (instead of localhost)
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      PORT: ${PORT:-3000}
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    depends_on:
+      db:
+        condition: service_healthy   # wait until Postgres accepts connections
 
 volumes:
   pgdata:
