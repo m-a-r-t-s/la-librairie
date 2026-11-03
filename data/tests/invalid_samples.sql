@@ -1,6 +1,6 @@
 -- Each statement below should FAIL. 
 -- Run manually to demonstrate the constraints:
---   docker exec -i librairie-db psql -U librairie -d librairie < backend/db/tests/invalid_samples.sql
+--   docker exec -i librairie-db psql -U librairie -d librairie < data/tests/invalid_samples.sql
 
 -- Duplicate shelf entry -> unique violation (API returns 409)
 INSERT INTO shelf_entries (shelf_id, work_id, status) VALUES (1, 'OL27448W', 'read');
