@@ -1,17 +1,17 @@
 # How to add your endpoint to the OpenAPI spec
 
 Phase II needs a YAML OpenAPI spec for our main endpoints. It lives in one file,
-`backend/openapi.yaml`, and each of us adds our own endpoint to it.
+`code/openapi.yaml`, and each of us adds our own endpoint to it.
 
 ## 1. View the docs
 
-Start the backend (`npm run dev` in `backend/`) and open
+Start the code (`npm run dev` in `code/`) and open
 **http://localhost:3000/api-docs**. The page is generated from `openapi.yaml`
 and reloads when you save the file and refresh the browser.
 
 ## 2. Add your endpoint
 
-Open `backend/openapi.yaml` and find the comment that marks where Bookshelf and
+Open `code/openapi.yaml` and find the comment that marks where Bookshelf and
 History paths go. Add your path there, using the catalog endpoints above it as a
 model. A template for add-to-shelf:
 
