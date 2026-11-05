@@ -154,7 +154,111 @@ paths:
           $ref: '#/components/responses/UpstreamUnavailable'
 
   # ---------------------------------------------------------------
-  # Bookshelf (owner: [Teammate A]) - add POST /api/shelves/{shelfId}/books here
+  # Bookshelf (owner: Jacob)
+  # ---------------------------------------------------------------
+  /api/shelves/{shelfId}/books:
+    post:
+      tags: [Bookshelf]
+      summary: Add a book to a shelf
+      description: >
+        Adds an Open Library work to a shelf. The book is taken from our cache, or
+        fetched from Open Library and cached on a cache miss. A book can be on a
+        given shelf only once; adding it again returns 409.
+      operationId: addBookToShelf
+      parameters:
+        - $ref: '#/components/parameters/ShelfId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                workId: { type: string, pattern: '^OL[0-9]+W$' }
+                status: { $ref: '#/components/schemas/ReadingStatus' }
+                rating: { type: [integer, 'null'], minimum: 1, maximum: 5, default: null }
+                notes: { type: [string, 'null'], maxLength: 5000, default: null }
+              required: [workId]
+              additionalProperties: false
+            example: { workId: OL27482W, status: read, rating: 5, notes: Reread every winter. }
+      responses:
+        '201':
+          description: The book was added to the shelf
+          headers:
+            Location:
+              description: URL of the new shelf entry
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShelfEntry'
+              example:
+                {
+                  "id": 6,
+                  "shelfId": 1,
+                  "workId": "OL27482W",
+                  "status": "read",
+                  "rating": 5,
+                  "notes": "Reread every winter.",
+                  "addedAt": "2026-11-04T19:18:21.167Z",
+                  "updatedAt": "2026-11-04T19:18:21.167Z",
+                  "book": {
+                    "workId": "OL27482W",
+                    "title": "The Hobbit",
+                    "authors": ["J.R.R. Tolkien"],
+                    "coverId": 14627509,
+                    "subjects": ["Fantasy", "Arkenstone", "Battle of Five Armies", "invisibility", "thrushes", "eagles", "hobbits", "wizards", "dragons", "dwarves"],
+                    "firstPublishYear": 1938,
+                    "pageCount": null,
+                    "coverUrl": "https://covers.openlibrary.org/b/id/14627509-M.jpg"
+                  }
+                }
+        '400':
+          description: Invalid shelf ID or request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidBody:
+                  summary: Bad field values
+                  value:
+                    error: Invalid request body
+                    details: ['status must be one of: wantToRead, reading, read', 'rating must be a whole number from 1 to 5, or null']
+                unknownField:
+                  summary: Unknown field
+                  value:
+                    error: 'Unknown field(s): shelf'
+                    details: ['Allowed fields: workId, status, rating, notes']
+                invalidShelfId:
+                  summary: Malformed shelf ID
+                  value: { error: shelfId must be a positive whole number }
+        '404':
+          description: The shelf or the Open Library work does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                shelfNotFound:
+                  value: { error: No shelf found with ID 999 }
+                bookNotFound:
+                  value: { error: No Open Library work found with ID OL999999999W }
+        '409':
+          description: The book is already on this shelf
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Book OL27448W is already on shelf 1
+                details: ['Key (shelf_id, work_id)=(1, OL27448W) already exists.']
+        '503':
+          $ref: '#/components/responses/UpstreamUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------
   # History   (owner: [Teammate B]) - add GET /api/users/{userId}/history here
   # Reuse the shared schemas and responses below (Book, Error, BadRequest, NotFound...).
   # ---------------------------------------------------------------
@@ -170,6 +274,13 @@ components:
         type: string
         pattern: '^OL[0-9]+W$'
       example: OL27448W
+    ShelfId:
+      name: shelfId
+      in: path
+      required: true
+      description: Shelf ID
+      schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      example: 1
 
   headers:
     X-Total-Count:
@@ -209,6 +320,26 @@ components:
           type: [integer, 'null']
           minimum: 1
       required: [workId, title, authors, coverId, coverUrl, subjects, firstPublishYear, pageCount]
+
+    ReadingStatus:
+      type: string
+      enum: [wantToRead, reading, read]
+      default: wantToRead
+
+    ShelfEntry:
+      type: object
+      description: A book on a shelf, with the reader's status, rating, and notes
+      properties:
+        id: { type: integer }
+        shelfId: { type: integer }
+        workId: { type: string, pattern: '^OL[0-9]+W$' }
+        status: { $ref: '#/components/schemas/ReadingStatus' }
+        rating: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        notes: { type: [string, 'null'] }
+        addedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        book: { $ref: '#/components/schemas/Book' }
+      required: [id, shelfId, workId, status, rating, notes, addedAt, updatedAt, book]
 
     SearchResponse:
       type: object
