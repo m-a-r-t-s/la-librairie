@@ -142,4 +142,8 @@ independent services, and a Google Books fallback for catalog lookups.
 The API is deployed on Render from `deploy/Dockerfile`. See `deploy/` for the
 deployment steps and configuration.
 
-**Deployed API:** _URL to be added after deployment._
+**Deployed API:** https://la-librairie-api.onrender.com
+- Health check: https://la-librairie-api.onrender.com/api/health
+- Interactive docs: https://la-librairie-api.onrender.com/api-docs
+
+The free instance sleeps when idle, so the first request may take up to a minute.

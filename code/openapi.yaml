@@ -10,6 +10,8 @@ info:
 servers:
   - url: http://localhost:3000
     description: Local development (Docker Compose)
+  - url: https://la-librairie-api.onrender.com
+    description: Deployed on Render
 
 tags:
   - name: Health
