@@ -34,7 +34,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(spec));
 // Add each route as it is built
 app.use('/api/books', require('./routes/catalog'));
 app.use('/api', require('./routes/bookshelf'));
-// app.use('/api', require('./routes/history'));
+app.use('/api', require('./routes/history'));
 
 // Error handling
 app.use(notFound);

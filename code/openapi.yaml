@@ -261,9 +261,143 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   # ---------------------------------------------------------------
-  # History   (owner: [Teammate B]) - add GET /api/users/{userId}/history here
-  # Reuse the shared schemas and responses below (Book, Error, BadRequest, NotFound...).
+  # History (owner: Faiz)
   # ---------------------------------------------------------------
+  /api/users/{userId}/history:
+    get:
+      tags: [History]
+      summary: Get a user's filtered reading history
+      description: >
+        Returns the books on all of a user's shelves, with each entry's status, rating,
+        notes, shelf, and book details, newest activity first. Every filter is optional
+        and filters combine with AND. A book on two shelves appears once per shelf.
+        Book details come from our cache, so history works even when Open Library is down.
+        This is the AI Reading Concierge's main tool: it reads the user's highly rated
+        books and notes, and with excludeShelved=true it also gets every work ID on the
+        user's shelves, so it never recommends a book the user already has.
+      operationId: getUserHistory
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - name: status
+          in: query
+          description: Only entries with this reading status
+          schema: { $ref: '#/components/schemas/ReadingStatus' }
+          example: read
+        - name: minRating
+          in: query
+          description: Only entries rated at least this much (unrated entries are left out)
+          schema: { type: integer, minimum: 1, maximum: 5 }
+          example: 4
+        - name: subject
+          in: query
+          description: Only books with a subject containing this text (case-insensitive), e.g. fantasy
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: excludeShelved
+          in: query
+          description: >
+            If true, the response also includes excludeWorkIds: every work ID on any of
+            the user's shelves, whatever its status and whatever the other filters.
+          schema: { type: boolean, default: false }
+          example: true
+      responses:
+        '200':
+          description: The matching history entries (may be an empty list)
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryResponse'
+              examples:
+                concierge:
+                  summary: Highly rated books, plus every shelved work ID (the concierge's call)
+                  value:
+                    {
+                      "userId": 1,
+                      "filters": { "status": "read", "minRating": 4, "excludeShelved": true },
+                      "count": 2,
+                      "entries": [
+                        {
+                          "id": 2,
+                          "shelfId": 1,
+                          "shelfName": "Favorites",
+                          "workId": "OL82563W",
+                          "status": "read",
+                          "rating": 4,
+                          "notes": null,
+                          "addedAt": "2026-11-06T02:58:10.149Z",
+                          "updatedAt": "2026-11-06T02:58:10.149Z",
+                          "book": {
+                            "workId": "OL82563W",
+                            "title": "Harry Potter and the Philosopher's Stone",
+                            "authors": ["J.K. Rowling"],
+                            "coverId": 10521270,
+                            "subjects": ["Fantasy", "Magic"],
+                            "firstPublishYear": 1997,
+                            "pageCount": 223,
+                            "coverUrl": "https://covers.openlibrary.org/b/id/10521270-M.jpg"
+                          }
+                        },
+                        {
+                          "id": 1,
+                          "shelfId": 1,
+                          "shelfName": "Favorites",
+                          "workId": "OL27448W",
+                          "status": "read",
+                          "rating": 5,
+                          "notes": "Loved the worldbuilding.",
+                          "addedAt": "2026-11-06T02:58:10.149Z",
+                          "updatedAt": "2026-11-06T02:58:10.149Z",
+                          "book": {
+                            "workId": "OL27448W",
+                            "title": "The Lord of the Rings",
+                            "authors": ["J.R.R. Tolkien"],
+                            "coverId": 14625765,
+                            "subjects": ["Fantasy", "Adventure"],
+                            "firstPublishYear": 1954,
+                            "pageCount": 1178,
+                            "coverUrl": "https://covers.openlibrary.org/b/id/14625765-M.jpg"
+                          }
+                        }
+                      ],
+                      "excludeWorkIds": ["OL27448W", "OL82563W", "OL999001W"]
+                    }
+                noMatches:
+                  summary: No entries match the filters
+                  value: { "userId": 1, "filters": { "subject": "horror" }, "count": 0, "entries": [] }
+        '400':
+          description: Invalid user ID or query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidFilters:
+                  summary: Bad filter values
+                  value:
+                    error: Invalid query parameters
+                    details: ['status must be one of: wantToRead, reading, read', 'minRating must be a whole number from 1 to 5', 'excludeShelved must be true or false']
+                unknownParameter:
+                  summary: Unknown query parameter
+                  value:
+                    error: 'Unknown query parameter(s): foo'
+                    details: ['Allowed parameters: status, minRating, subject, excludeShelved']
+                repeatedParameter:
+                  summary: Parameter given more than once
+                  value: { error: 'Each query parameter may appear only once: status' }
+                invalidUserId:
+                  summary: Malformed user ID
+                  value: { error: userId must be a positive whole number }
+        '404':
+          description: The user does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: { error: No user found with ID 999 }
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
   parameters:
@@ -281,6 +415,13 @@ components:
       in: path
       required: true
       description: Shelf ID
+      schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      example: 1
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: User ID
       schema: { type: integer, minimum: 1, maximum: 2147483647 }
       example: 1
 
@@ -342,6 +483,40 @@ components:
         updatedAt: { type: string, format: date-time }
         book: { $ref: '#/components/schemas/Book' }
       required: [id, shelfId, workId, status, rating, notes, addedAt, updatedAt, book]
+
+    HistoryEntry:
+      description: A shelf entry in the user's history, with the name of its shelf
+      allOf:
+        - $ref: '#/components/schemas/ShelfEntry'
+        - type: object
+          properties:
+            shelfName: { type: string }
+          required: [shelfName]
+
+    HistoryResponse:
+      type: object
+      properties:
+        userId: { type: integer }
+        filters:
+          type: object
+          description: The validated filters that were applied (only those given)
+          properties:
+            status: { $ref: '#/components/schemas/ReadingStatus' }
+            minRating: { type: integer, minimum: 1, maximum: 5 }
+            subject: { type: string }
+            excludeShelved: { type: boolean }
+        count:
+          type: integer
+          minimum: 0
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryEntry'
+        excludeWorkIds:
+          type: array
+          description: Only when excludeShelved=true. Every work ID on any of the user's shelves.
+          items: { type: string, pattern: '^OL[0-9]+W$' }
+      required: [userId, filters, count, entries]
 
     SearchResponse:
       type: object

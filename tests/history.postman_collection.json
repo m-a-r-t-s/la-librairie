@@ -1,0 +1,330 @@
+{
+  "info": {
+    "name": "La LibrAIrie - History",
+    "description": "GET /api/users/{userId}/history (owner: Faiz). Expects the sample data from data/init/002_seed.sql.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "History",
+      "item": [
+        {
+          "name": "History - all entries",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns every entry for user 1\", () => { pm.expect(body.userId).to.eql(1); pm.expect(body.count).to.eql(body.entries.length); pm.expect(body.count).to.be.at.least(3); });",
+                  "pm.test(\"X-Total-Count matches count\", () => pm.expect(Number(pm.response.headers.get(\"X-Total-Count\"))).to.eql(body.count));",
+                  "pm.test(\"Entries carry shelf and book details\", () => body.entries.forEach(e => { pm.expect(e).to.include.keys(\"shelfId\",\"shelfName\",\"workId\",\"status\",\"rating\",\"notes\",\"book\"); pm.expect(e.book.workId).to.eql(e.workId); }));",
+                  "pm.test(\"No excludeWorkIds unless asked\", () => pm.expect(body).to.not.have.property(\"excludeWorkIds\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/1/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "1",
+                "history"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "History - concierge call (read, minRating 4, excludeShelved)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Only read books rated 4 or higher\", () => body.entries.forEach(e => { pm.expect(e.status).to.eql(\"read\"); pm.expect(e.rating).to.be.at.least(4); }));",
+                  "pm.test(\"Filters are echoed back\", () => pm.expect(body.filters).to.eql({ status: \"read\", minRating: 4, excludeShelved: true }));",
+                  "pm.test(\"excludeWorkIds lists every shelved book, including unread ones\", () => { pm.expect(body.excludeWorkIds).to.be.an(\"array\"); pm.expect(body.excludeWorkIds).to.include.members([\"OL27448W\",\"OL82563W\",\"OL999001W\"]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/1/history?status=read&minRating=4&excludeShelved=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "1",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "read"
+                },
+                {
+                  "key": "minRating",
+                  "value": "4"
+                },
+                {
+                  "key": "excludeShelved",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "History - subject filter (case-insensitive)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Every book has a matching subject\", () => { pm.expect(body.count).to.be.above(0); body.entries.forEach(e => pm.expect(e.book.subjects.some(s => s.toLowerCase().includes(\"fant\"))).to.be.true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/1/history?subject=FANT",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "1",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "subject",
+                  "value": "FANT"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "History - no matches (empty list, not an error)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Empty list\", () => { pm.expect(body.count).to.eql(0); pm.expect(body.entries).to.eql([]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/1/history?subject=horror",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "1",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "subject",
+                  "value": "horror"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "History - 400 invalid filter values",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Error lists each bad filter\", () => { pm.expect(body.error).to.eql(\"Invalid query parameters\"); pm.expect(body.details).to.have.lengthOf(3); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/1/history?status=done&minRating=7&excludeShelved=yes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "1",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "done"
+                },
+                {
+                  "key": "minRating",
+                  "value": "7"
+                },
+                {
+                  "key": "excludeShelved",
+                  "value": "yes"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "History - 400 unknown parameter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Names the unknown parameter\", () => pm.expect(body.error).to.include(\"foo\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/1/history?foo=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "1",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "foo",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "History - 400 malformed userId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Explains the userId format\", () => pm.expect(body.error).to.eql(\"userId must be a positive whole number\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/abc/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "abc",
+                "history"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "History - 404 user not found",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Says which user is missing\", () => pm.expect(body.error).to.eql(\"No user found with ID 999\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/999/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "999",
+                "history"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    }
+  ]
+}

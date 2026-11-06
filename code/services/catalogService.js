@@ -101,4 +101,8 @@ async function getWorkById(workId) {
   return details ? details.book : null;
 }
 
-module.exports = { searchBooks, getWorkDetails, getWorkById };
+// For other modules that join the books table themselves (e.g. history):
+// turns a row with books columns into the normalized Book shape, with coverUrl
+const bookFromRow = (row) => withCoverUrl(fromRow(row));
+
+module.exports = { searchBooks, getWorkDetails, getWorkById, bookFromRow };
