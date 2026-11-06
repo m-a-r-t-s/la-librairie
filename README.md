@@ -111,8 +111,9 @@ Stop the API container first (`docker compose stop api`) if it is running, since
 
 ## 5. Test the API
 
-- **Postman:** import the collection from `tests/` and run the requests against
-  `http://localhost:3000`.
+- **Postman:** import the collections from `tests/` and run the requests against
+  `http://localhost:3000` (the `baseUrl` variable). Each request has test scripts, and
+  the history requests expect the sample data from `data/init/002_seed.sql`.
 - **Swagger UI:** open http://localhost:3000/api-docs and use **Try it out**.
 - **Quick checks:**
 
@@ -120,6 +121,7 @@ Stop the API container first (`docker compose stop api`) if it is running, since
   curl http://localhost:3000/api/health
   curl "http://localhost:3000/api/books/search?q=the%20hobbit&limit=3"
   curl -i http://localhost:3000/api/books/OL45804W
+  curl "http://localhost:3000/api/users/1/history?status=read&minRating=4&excludeShelved=true"
   ```
 
 ## Endpoints and status
@@ -130,7 +132,23 @@ Stop the API container first (`docker compose stop api`) if it is running, since
 | GET | `/api/books/search` | Search Open Library; normalized, cached results (`q`, `author`, `subject`, `limit`) | ✅ Done |
 | GET | `/api/books/{workId}` | Book details from cache, or fetched and cached (`X-Cache: HIT/MISS`) | ✅ Done |
 | POST | `/api/shelves/{shelfId}/books` | Add a book to a shelf (201; 409 if already on the shelf) | 🚧 Phase II, in progress |
-| GET | `/api/users/{userId}/history` | Filtered reading history across all shelves | 🚧 Phase II, in progress |
+| GET | `/api/users/{userId}/history` | Filtered reading history across all shelves (`status`, `minRating`, `subject`, `excludeShelved`) | ✅ Done |
+
+### Reading history filters
+
+`GET /api/users/{userId}/history` returns every book on the user's shelves with its shelf,
+status, rating, notes, and book details, newest activity first. Book details come from our
+cache, so history works even when Open Library is down. All filters are optional and combine:
+
+| Parameter | Example | Effect |
+|---|---|---|
+| `status` | `read` | Only `wantToRead`, `reading`, or `read` entries |
+| `minRating` | `4` | Only entries rated at least this (1–5); unrated entries are left out |
+| `subject` | `fantasy` | Only books with a matching subject (case-insensitive, partial match) |
+| `excludeShelved` | `true` | Also returns `excludeWorkIds`: every book on the user's shelves, so the AI concierge never recommends one the user already has |
+
+An unknown user returns 404; no matching entries returns 200 with an empty list; an invalid
+user ID or filter returns 400 with details.
 
 **Planned for Phase III:** shelf management (create, list, update, and remove entries), the
 AI Reading Concierge (`POST /api/users/{userId}/recommendations` and approving or rejecting
