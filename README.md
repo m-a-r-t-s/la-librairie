@@ -131,7 +131,7 @@ Stop the API container first (`docker compose stop api`) if it is running, since
 | GET | `/api/health` | Server and database status | ✅ Done |
 | GET | `/api/books/search` | Search Open Library; normalized, cached results (`q`, `author`, `subject`, `limit`) | ✅ Done |
 | GET | `/api/books/{workId}` | Book details from cache, or fetched and cached (`X-Cache: HIT/MISS`) | ✅ Done |
-| POST | `/api/shelves/{shelfId}/books` | Add a book to a shelf (201; 409 if already on the shelf) | 🚧 Phase II, in progress |
+| POST | `/api/shelves/{shelfId}/books` | Add a book to a shelf (201; 409 if already on the shelf) | ✅ Done |
 | GET | `/api/users/{userId}/history` | Filtered reading history across all shelves (`status`, `minRating`, `subject`, `excludeShelved`) | ✅ Done |
 
 ### Reading history filters
