@@ -1,0 +1,392 @@
+{
+  "info": {
+    "name": "La LibrAIrie - Catalog",
+    "description": "GET /api/books/search and GET /api/books/{workId} (owner: Ljubica). Expects the sample data from data/init/002_seed.sql. Set baseUrl to the Render URL to test the deployed API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Catalog",
+      "item": [
+        {
+          "name": "Search by title (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns results\", () => { pm.expect(body.count).to.be.above(0); pm.expect(body.count).to.eql(body.results.length); });",
+                  "pm.test(\"Default limit of 10 is applied and echoed\", () => { pm.expect(body.query.limit).to.eql(10); pm.expect(body.count).to.be.at.most(10); });",
+                  "pm.test(\"X-Total-Count matches count\", () => pm.expect(Number(pm.response.headers.get(\"X-Total-Count\"))).to.eql(body.count));",
+                  "pm.test(\"Every result is a normalized book\", () => body.results.forEach(b => { pm.expect(b).to.include.keys(\"workId\",\"title\",\"authors\",\"coverId\",\"coverUrl\",\"subjects\",\"firstPublishYear\",\"pageCount\"); pm.expect(b.workId).to.match(/^OL\\d+W$/); pm.expect(b.authors).to.be.an(\"array\"); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/search?q=the hobbit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "the hobbit"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search by author, limit 5 (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"At most 5 results\", () => pm.expect(body.count).to.be.within(1, 5));",
+                  "pm.test(\"Query is echoed back\", () => pm.expect(body.query).to.eql({ author: \"tolkien\", limit: 5 }));",
+                  "pm.test(\"X-Total-Count matches count\", () => pm.expect(Number(pm.response.headers.get(\"X-Total-Count\"))).to.eql(body.count));",
+                  "pm.test(\"Every result is a normalized book\", () => body.results.forEach(b => { pm.expect(b).to.include.keys(\"workId\",\"title\",\"authors\",\"coverId\",\"coverUrl\",\"subjects\",\"firstPublishYear\",\"pageCount\"); pm.expect(b.workId).to.match(/^OL\\d+W$/); pm.expect(b.authors).to.be.an(\"array\"); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/search?author=tolkien&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "author",
+                  "value": "tolkien"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search by subject, limit 3 (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"At most 3 results\", () => pm.expect(body.count).to.be.within(1, 3));",
+                  "pm.test(\"Every result is a normalized book\", () => body.results.forEach(b => { pm.expect(b).to.include.keys(\"workId\",\"title\",\"authors\",\"coverId\",\"coverUrl\",\"subjects\",\"firstPublishYear\",\"pageCount\"); pm.expect(b.workId).to.match(/^OL\\d+W$/); pm.expect(b.authors).to.be.an(\"array\"); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/search?subject=fantasy&limit=3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "subject",
+                  "value": "fantasy"
+                },
+                {
+                  "key": "limit",
+                  "value": "3"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Book details, cached (200 HIT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Served from the cache\", () => pm.expect(pm.response.headers.get(\"X-Cache\")).to.eql(\"HIT\"));",
+                  "pm.test(\"Returns the requested book\", () => { pm.expect(body.workId).to.eql(\"OL27448W\"); pm.expect(body.title).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/OL27448W",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "OL27448W"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "Book details, fetched or cached (200 MISS/HIT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"X-Cache reports HIT or MISS (MISS on the first request after a reset)\", () => pm.expect([\"HIT\",\"MISS\"]).to.include(pm.response.headers.get(\"X-Cache\")));",
+                  "pm.test(\"Book is normalized with safe defaults\", () => { pm.expect(body.workId).to.eql(\"OL45804W\"); pm.expect(body.authors).to.be.an(\"array\"); pm.expect(body).to.have.property(\"firstPublishYear\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/OL45804W",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "OL45804W"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "Search with no terms (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Error uses the standard format\", () => pm.expect(body.error).to.be.a(\"string\"));",
+                  "pm.test(\"Explains what is required\", () => pm.expect(body.error).to.eql(\"Provide at least one of: q, author, subject\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "search"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "Search limit too high (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Explains the limit range\", () => pm.expect(body.error).to.eql(\"limit must be a whole number from 1 to 50\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/search?q=hobbit&limit=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "hobbit"
+                },
+                {
+                  "key": "limit",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search unknown parameter (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Names the unknown parameter\", () => pm.expect(body.error).to.include(\"foo\"));",
+                  "pm.test(\"details lists the allowed parameters\", () => pm.expect(body.details).to.eql([\"Allowed parameters: q, author, subject, limit\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/search?q=hobbit&foo=bar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "hobbit"
+                },
+                {
+                  "key": "foo",
+                  "value": "bar"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Invalid work ID (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Explains the work ID format\", () => pm.expect(body.error).to.include(\"OL27448W\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "abc"
+              ],
+              "query": []
+            }
+          }
+        },
+        {
+          "name": "Work not found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Says which work is missing\", () => pm.expect(body.error).to.eql(\"No Open Library work found with ID OL999999999W\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/books/OL999999999W",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books",
+                "OL999999999W"
+              ],
+              "query": []
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    }
+  ]
+}
