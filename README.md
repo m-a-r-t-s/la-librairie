@@ -111,9 +111,18 @@ Stop the API container first (`docker compose stop api`) if it is running, since
 
 ## 5. Test the API
 
-- **Postman:** import the collections from `tests/` and run the requests against
-  `http://localhost:3000` (the `baseUrl` variable). Each request has test scripts, and
-  the history requests expect the sample data from `data/init/002_seed.sql`.
+- **Postman collections** (in `tests/`), one per module. Each request has test scripts,
+  and the history requests expect the sample data from `data/init/002_seed.sql`.
+  Run them from the repo root with Newman, Postman's command-line runner (no install needed):
+
+  ```
+  npx newman run tests/catalog.postman_collection.json
+  npx newman run tests/history.postman_collection.json
+  ```
+
+  The collections use a `baseUrl` variable (default `http://localhost:3000`). To test the
+  deployed API instead, add `--env-var baseUrl=https://la-librairie-api.onrender.com`.
+  They can also be imported into Postman (**File → Import**).
 - **Swagger UI:** open http://localhost:3000/api-docs and use **Try it out**.
 - **Quick checks:**
 
