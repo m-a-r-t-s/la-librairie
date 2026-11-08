@@ -45,7 +45,7 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   # ---------------------------------------------------------------
-  # Catalog (owner: [Your name])
+  # Catalog (owner: Martha)
   # ---------------------------------------------------------------
   /api/books/search:
     get:

@@ -36,6 +36,11 @@ app.use('/api/books', require('./routes/catalog'));
 app.use('/api', require('./routes/bookshelf'));
 app.use('/api', require('./routes/history'));
 
+// Landing page: points visitors to the docs and health check
+app.get('/', (req, res) => {
+  res.json({ name: 'La LibrAIrie API', docs: '/api-docs', health: '/api/health' });
+});
+
 // Error handling
 app.use(notFound);
 app.use(errorHandler);
