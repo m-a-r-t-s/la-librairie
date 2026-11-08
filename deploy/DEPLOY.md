@@ -68,8 +68,8 @@ Render redeploys automatically whenever `main` changes.
 ## 4. Test the deployment
 
 ```
-curl https://YOUR-URL.onrender.com/api/health
-curl "https://YOUR-URL.onrender.com/api/books/search?q=the%20hobbit&limit=3"
+curl https://la-librairie-api.onrender.com/api/health
+curl "https://la-librairie-api.onrender.com/api/books/search?q=the%20hobbit&limit=3"
 ```
 
 The free instance sleeps after a period of inactivity, so the first request after
