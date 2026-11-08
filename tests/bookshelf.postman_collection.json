@@ -1,0 +1,488 @@
+{
+  "info": {
+    "name": "La LibrAIrie - Bookshelf",
+    "description": "POST /api/shelves/{shelfId}/books (owner: Jacob). Expects the sample data from data/init/002_seed.sql. The first request adds a book (201), the second reads it back through the history API, and the third shows the duplicate check (409). On a database where this collection already ran, the first request returns 409; reset with `docker compose down -v && docker compose up -d` to see the 201 again.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Bookshelf",
+      "item": [
+        {
+          "name": "Add a book to a shelf (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Shelf 3 (Book Club) is empty in the sample data, and OL82563W is already in the books cache,",
+                  "// so this request needs no Open Library call. On a database where this collection already ran,",
+                  "// the book is already on the shelf and the API correctly returns 409 instead.",
+                  "pm.test(\"Status is 201 (409 if this collection already ran on this database)\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.test(\"Returns the new entry\", () => { pm.expect(body.shelfId).to.eql(3); pm.expect(body.workId).to.eql(\"OL82563W\"); pm.expect(body.status).to.eql(\"reading\"); pm.expect(body.rating).to.eql(null); pm.expect(body.notes).to.eql(\"Book club pick for November.\"); });",
+                  "  pm.test(\"Includes the book's details from the cache\", () => { pm.expect(body.book.title).to.eql(\"Harry Potter and the Philosopher's Stone\"); pm.expect(body.book).to.include.keys(\"authors\",\"subjects\",\"coverUrl\"); });",
+                  "  pm.test(\"Location header points to the new entry\", () => pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/shelves/3/books/OL82563W\"));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/3/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "3",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workId\": \"OL82563W\",\n  \"status\": \"reading\",\n  \"notes\": \"Book club pick for November.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "History shows the added book (stored and read back)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Reads back, through a different API, the entry the previous request stored",
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const entry = body.entries.find(e => e.shelfId === 3 && e.workId === \"OL82563W\");",
+                  "pm.test(\"The new entry is in the user's history\", () => pm.expect(entry).to.not.be.undefined);",
+                  "pm.test(\"With the shelf name, status, and notes that were stored\", () => { pm.expect(entry.shelfName).to.eql(\"Book Club\"); pm.expect(entry.status).to.eql(\"reading\"); pm.expect(entry.notes).to.eql(\"Book club pick for November.\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/1/history?status=reading",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "1",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "reading"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add the same book again (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Explains the duplicate\", () => pm.expect(body.error).to.eql(\"Book OL82563W is already on shelf 3\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/3/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "3",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workId\": \"OL82563W\",\n  \"status\": \"reading\",\n  \"notes\": \"Book club pick for November.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Invalid field values (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Lists each bad field\", () => { pm.expect(body.error).to.eql(\"Invalid request body\"); pm.expect(body.details).to.have.lengthOf(2); pm.expect(body.details.join(\" \")).to.include(\"status\").and.include(\"rating\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/1/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "1",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workId\": \"OL27448W\",\n  \"status\": \"done\",\n  \"rating\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Missing workId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Says workId is required\", () => pm.expect(body.details).to.include(\"workId is required and must be a string, e.g. OL27448W\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/1/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "1",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"read\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unknown field (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Names the unknown field\", () => pm.expect(body.error).to.eql(\"Unknown field(s): shelf\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/1/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "1",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workId\": \"OL27448W\",\n  \"shelf\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Malformed JSON (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Says the JSON is malformed\", () => pm.expect(pm.response.json().error).to.eql(\"Malformed JSON in request body\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/1/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "1",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"workId\": \"OL27448W\", ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Malformed shelfId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Explains the shelfId format\", () => pm.expect(pm.response.json().error).to.eql(\"shelfId must be a positive whole number\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/abc/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "abc",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workId\": \"OL27448W\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Shelf not found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Says which shelf is missing\", () => pm.expect(pm.response.json().error).to.eql(\"No shelf found with ID 999\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/999/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "999",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workId\": \"OL27448W\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Work not found on Open Library (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Not in our cache, so the backend asks Open Library, which has no such work",
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Says which work is missing\", () => pm.expect(pm.response.json().error).to.eql(\"No Open Library work found with ID OL999999999W\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shelves/1/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "shelves",
+                "1",
+                "books"
+              ],
+              "query": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workId\": \"OL999999999W\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    }
+  ]
+}

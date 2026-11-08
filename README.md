@@ -112,13 +112,20 @@ Stop the API container first (`docker compose stop api`) if it is running, since
 ## 5. Test the API
 
 - **Postman collections** (in `tests/`), one per module. Each request has test scripts,
-  and the history requests expect the sample data from `data/init/002_seed.sql`.
+  and the bookshelf and history requests expect the sample data from `data/init/002_seed.sql`.
   Run them from the repo root with Newman, Postman's command-line runner (no install needed):
 
   ```
   npx newman run tests/catalog.postman_collection.json
+  npx newman run tests/bookshelf.postman_collection.json
   npx newman run tests/history.postman_collection.json
   ```
+
+  The bookshelf collection adds a book to a shelf (201), reads it back through the history
+  API, and checks the duplicate (409) and validation errors. On a database where it has
+  already run, the first request returns 409 instead of 201; `docker compose down -v` resets
+  the sample data. The added book is still there after `docker compose down` and `up`
+  (without `-v`), which shows the data persists across restarts.
 
   The collections use a `baseUrl` variable (default `http://localhost:3000`). To test the
   deployed API instead, add `--env-var baseUrl=https://la-librairie-api.onrender.com`.
