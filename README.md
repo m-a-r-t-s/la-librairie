@@ -181,3 +181,15 @@ deployment steps and configuration.
 - Interactive docs: https://la-librairie-api.onrender.com/api-docs
 
 The free instance sleeps when idle, so the first request may take up to a minute.
+
+## Evidence
+
+**Docker and deployment** (`deploy/screenshots/`)
+- `1-local-compose-and-health.png`: both containers running locally (database healthy) and the API answering `GET /api/health`
+- `2-render-health.png`: the deployed API on Render, connected to its database
+- `3-render-swagger-search.png`: a successful search request on the deployed API through Swagger UI
+- `4-render-search-raw.png`: the same search opened directly in a browser, showing the raw JSON response
+
+**API tests** (`tests/results/`)
+- `newman-catalog.png`, `newman-history.png`: Newman runs against the deployed API on Render, all assertions passing
+- `newman-bookshelf.png`: Newman run against the local Docker stack, all assertions passing
