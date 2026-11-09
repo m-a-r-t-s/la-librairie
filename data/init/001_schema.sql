@@ -1,4 +1,4 @@
--- La LibrAIrie database schema (from the Part C plan)
+-- La LibrAIrie database schema
 -- Runs automatically when the database is first created.
 
 -- Users

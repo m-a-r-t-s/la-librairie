@@ -1,5 +1,4 @@
 -- Sample data for development and testing.
--- Work IDs should be checked against Open Library once search is working.
 
 INSERT INTO users (username, email) VALUES
   ('reader1', 'reader1@example.com');

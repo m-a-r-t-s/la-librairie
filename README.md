@@ -5,8 +5,8 @@ La LibrAIrie's backend wraps the Open Library catalog with normalized, cached
 results, manages users' shelves and reading history, and is designed to support an
 AI Reading Concierge that uses these APIs as tools.
 
-The backend is a modular Express monolith (Catalog, Bookshelf, History, and
-Recommendation modules) backed by PostgreSQL, and runs in Docker.
+The backend is a modular Express monolith (Catalog, Bookshelf, and History modules,
+with the Recommendation module planned for Phase III) backed by PostgreSQL, and runs in Docker.
 
 ## Project structure
 
@@ -24,7 +24,7 @@ la-librairie/
 ├── data/
 │   ├── init/            Schema (001_schema.sql) and sample data (002_seed.sql)
 │   └── tests/           invalid_samples.sql: inserts the constraints must reject
-├── tests/             Exported Postman collection
+├── tests/             Exported Postman collections (one per module)
 ├── deploy/            Dockerfile, Docker ignore rules, deployment instructions
 ├── docker-compose.yml Local stack: PostgreSQL + API
 └── .env.example       Variables for Docker Compose

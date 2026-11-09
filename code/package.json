@@ -1,8 +1,8 @@
 {
   "name": "code",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "La LibrAIrie backend API (Node.js/Express)",
+  "main": "app.js",
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon --ext js,json,yaml app.js"
