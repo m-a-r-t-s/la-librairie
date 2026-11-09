@@ -3,7 +3,7 @@ info:
   title: La LibrAIrie API
   version: 0.1.0
   description: >
-    code API for La LibrAIrie, a book discovery and reading-tracking app.
+    Backend API for La LibrAIrie, a book discovery and reading-tracking app.
     The Catalog module wraps Open Library (normalized results, cached in PostgreSQL);
     the Bookshelf and History modules manage users' shelves and reading history.
     Preliminary specification for Phase II: covers the main endpoints only.
