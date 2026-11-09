@@ -14,10 +14,11 @@ const errorHandler = (err, req, res, next) => {
   }
   // PostgreSQL error codes
   switch (err.code) {
-    case '23505': return res.status(409).json({ error: 'Duplicate record', details: [err.detail] });           // unique violation
-    case '23503': return res.status(400).json({ error: 'Referenced record does not exist', details: [err.detail] }); // foreign key
-    case '23514': return res.status(400).json({ error: 'Value out of allowed range', details: [err.constraint] });   // CHECK (e.g. rating 1-5)
-    case '23502': return res.status(400).json({ error: `Missing required field: ${err.column}` });             // NOT NULL
+    // Raw database messages are never sent to clients (they name internal tables and columns)
+    case '23505': return res.status(409).json({ error: 'Duplicate record' });                 // unique violation
+    case '23503': return res.status(400).json({ error: 'Referenced record does not exist' });  // foreign key
+    case '23514': return res.status(400).json({ error: 'Value out of allowed range' });       // CHECK (e.g. rating 1-5)
+    case '23502': return res.status(400).json({ error: 'Missing required field' });           // NOT NULL
     case '22P02': return res.status(400).json({ error: 'Invalid value format' });                              // e.g. text where a number is expected
     default: break;
   }

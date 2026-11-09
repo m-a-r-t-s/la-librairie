@@ -254,7 +254,6 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Book OL27448W is already on shelf 1
-                details: ['Key (shelf_id, work_id)=(1, OL27448W) already exists.']
         '503':
           $ref: '#/components/responses/UpstreamUnavailable'
         '500':
@@ -584,7 +583,7 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-          example: { error: 'Duplicate record', details: ['Key (shelf_id, work_id)=(1, OL27448W) already exists.'] }
+          example: { error: 'Duplicate record' }
     UpstreamUnavailable:
       description: Open Library could not be reached or returned an error. Cached books still work.
       content:
