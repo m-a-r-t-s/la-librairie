@@ -81,7 +81,7 @@ docker run --rm --init -p 3001:3000 -e PORT=3000 -e DATABASE_URL=postgres://<use
 This serves the API at http://localhost:3001. `host.docker.internal` lets the container
 reach the database on your machine (Docker Desktop). The build context is `code/`; the
 ignore rules for this build are in `deploy/Dockerfile.dockerignore`, which Docker reads
-because it sits next to the Dockerfile.
+because it sits next to the Dockerfile. A copy is also in code/.dockerignore for builders that only read that location.
 
 ## 3. Run the backend without Docker (for development)
 

@@ -1,0 +1,10 @@
+# Fallback copy of deploy/Dockerfile.dockerignore, for builders that only read
+# .dockerignore at the root of the build context. Keep the two files identical.
+
+node_modules
+npm-debug.log
+.env
+.env.*
+!.env.example
+.git
+.DS_Store
