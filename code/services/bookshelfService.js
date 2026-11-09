@@ -44,7 +44,7 @@ async function addBookToShelf(shelfId, { workId, status, rating, notes }) {
     return fromEntryRow(rows[0], book);
   } catch (err) {
     if (err.code === '23505') {          // UNIQUE (shelf_id, work_id)
-      throw new ApiError(409, `Book ${book.workId} is already on shelf ${shelfId}`, [err.detail]);
+      throw new ApiError(409, `Book ${book.workId} is already on shelf ${shelfId}`);
     }
     if (err.code === '23503' && err.constraint === 'shelf_entries_shelf_id_fkey') {
       throw new ApiError(404, `No shelf found with ID ${shelfId}`);   // shelf deleted mid-request
