@@ -182,6 +182,17 @@ deployment steps and configuration.
 
 The free instance sleeps when idle, so the first request may take up to a minute.
 
+## External services and credentials
+
+- **Open Library** (book search and details): a public API that needs **no API key or login**.
+  The backend calls it directly; no configuration is required.
+- **PostgreSQL**: credentials come from environment variables, never from the code.
+  Locally, copy `.env.example` to `.env` (and `code/.env.example` to `code/.env` when running
+  without Docker) and choose your own values. On Render, `DATABASE_URL` is set in the
+  service's environment settings. `.env` files are git-ignored and never committed.
+- **LLM API (planned for Phase III):** its key will also be a server-side environment
+  variable, never committed or sent to the browser.
+
 ## Evidence
 
 **Docker and deployment** (`deploy/screenshots/`)
