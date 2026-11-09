@@ -193,3 +193,15 @@ The free instance sleeps when idle, so the first request may take up to a minute
 **API tests** (`tests/results/`)
 - `newman-catalog.png`, `newman-history.png`: Newman runs against the deployed API on Render, all assertions passing
 - `newman-bookshelf.png`: Newman run against the local Docker stack, all assertions passing
+
+## AI Use Statement
+
+Our team used AI assistants during Phase II. Claude (Anthropic) and Gemini (Google) were used 
+to draft, review,and revise parts of the design document, this README and the deployment 
+instructions, and the Postman test collections. Claude Code was used within our GitHub workflow 
+to generate and revise backend code, tests, and documentation.
+
+All AI-generated code and content were treated as drafts: team members reviewed and edited
+them, ran the code, and verified every implemented endpoint with the Postman/Newman tests
+and screenshots included in this submission. The team takes full responsibility for the
+submitted work.
