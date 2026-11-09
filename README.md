@@ -197,7 +197,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
 ## AI Use Statement
 
 Our team used AI assistants during Phase II. Claude (Anthropic) and Gemini (Google) were used 
-to draft, review,and revise parts of the design document, this README and the deployment 
+to draft, review, and revise parts of the design document, this README and the deployment 
 instructions, and the Postman test collections. Claude Code was used within our GitHub workflow 
 to generate and revise backend code, tests, and documentation.
 
