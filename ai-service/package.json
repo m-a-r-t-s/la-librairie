@@ -1,0 +1,17 @@
+{
+  "name": "la-librairie-ai-service",
+  "version": "0.1.0",
+  "description": "La LibrAIrie AI service: the Reading Concierge and My Reading Year chains",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "node --watch app.js"
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^18.0.9",
+    "express": "^5.3.0",
+    "zod": "^3.25.76"
+  }
+}
