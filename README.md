@@ -8,6 +8,15 @@ AI Reading Concierge that uses these APIs as tools.
 The backend is a modular Express monolith (Catalog, Bookshelf, and History modules,
 with the Recommendation module planned for Phase III) backed by PostgreSQL, and runs in Docker.
 
+## Services
+
+Each service has its own folder and README with its setup, configuration, and tests.
+
+| Service | Folder | What it does | Status |
+|---|---|---|---|
+| Monolith (core backend) | `code/` | Catalog, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
+| AI service | [`services/ai-service/`](services/ai-service/README.md) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Skeleton: concierge works in mock mode |
+
 ## Project structure
 
 ```
@@ -21,6 +30,9 @@ la-librairie/
 │   ├── db/pool.js       PostgreSQL connection pool
 │   ├── openapi.yaml     OpenAPI 3.1 specification (served at /api-docs)
 │   └── .env.example     Variables for running the backend without Docker
+├── services/          Phase III services, one folder each
+│   ├── ai-service/      AI service (Node.js/Express): see services/ai-service/README.md
+│   └── graphql-service/ GraphQL service (myShelves from the monolith + Catalog)
 ├── data/
 │   ├── init/            Schema (001_schema.sql) and sample data (002_seed.sql)
 │   └── tests/           invalid_samples.sql: inserts the constraints must reject
