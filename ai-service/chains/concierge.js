@@ -68,8 +68,16 @@ async function rankWithRetry(llm, input) {
 async function recommend(llm, userId, request) {
   // Step 1: history (also confirms the user exists)
   const { status, body } = await services.getReadingHistory(userId, { excludeShelved: true });
-  if (status === 404) throw new ApiError(404, `No user found with ID ${userId}`);
-  if (status !== 200) throw new ApiError(502, 'Could not read the reading history', [body?.error].filter(Boolean));
+  // Only the monolith's "No user found" means the user is missing. Any other 404 (for example
+  // "Route ... not found" from an out-of-date monolith) is a problem with the core API, not the request.
+  if (status === 404 && /^No user found/.test(body?.error ?? '')) {
+    throw new ApiError(404, `No user found with ID ${userId}`);
+  }
+  if (status !== 200) {
+    throw new ApiError(502, 'The core API did not return the reading history', [
+      `GET /api/users/${userId}/history returned ${status}${body?.error ? `: ${body.error}` : ''}`,
+    ]);
+  }
   const history = summarizeHistory(body);
 
   const { tools, toolsUsed, seenWorkIds, markUsed } = createTools(userId);

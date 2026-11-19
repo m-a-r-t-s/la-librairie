@@ -15,7 +15,8 @@ Year chain are next (see Weekly Report 2, C.2 and E.5).
 | POST | `/api/users/{userId}/recommendations` | AI Reading Concierge: body `{ "request": "..." }` |
 
 Errors use the same `{ error, details? }` format as the monolith: 400 invalid input,
-404 unknown user, 502 the AI's output was still invalid after one retry,
+404 unknown user, 502 the AI's output was still invalid after one retry (or the core API
+answered with something unexpected, such as an out-of-date monolith without the history route),
 503 another service (or the LLM) is unreachable or the request took over 30 seconds.
 
 ## How the concierge works
