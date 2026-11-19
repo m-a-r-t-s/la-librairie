@@ -46,7 +46,7 @@ validation) runs for real, and the output passes the same Zod schema.
 Start the monolith first (from the repo root: `docker compose up -d`), then:
 
 ```
-cd ai-service
+cd services/ai-service
 cp .env.example .env      # AI_MODE=mock, MONOLITH_URL and CATALOG_URL point at the monolith
 npm install
 npm start                 # http://localhost:3001
