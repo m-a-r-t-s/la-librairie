@@ -4,7 +4,7 @@ Runs La LibrAIrie's AI chains and is the only service that holds the LLM API key
 It reads data only through the Monolith and Catalog REST APIs; it has no database.
 
 **Status:** skeleton. The AI Reading Concierge runs end to end in **mock mode**. Live mode
-(Claude tool calling), saving picks through the Recommendation service, and the My Reading
+(tool calling through Groq), saving picks through the Recommendation service, and the My Reading
 Year chain are next (see Weekly Report 2, C.2 and E.5).
 
 ## Endpoints
@@ -35,19 +35,23 @@ service stores picks as `proposed`).
 
 ## Mock mode
 
-Mock mode is on when `AI_MODE=mock`, or when `ANTHROPIC_API_KEY` is empty. The LLM is
+Mock mode is on when `AI_MOCK=true`, or when `LLM_API_KEY` is empty. The LLM is
 replaced by `MockLLMClient` (`llm/mockLLMClient.js`), which has the same interface:
 it searches by the user's top-rated subject, picks the first 3 verified candidates, and
 writes template explanations. Every other step (history, Catalog search, verification,
 validation) runs for real, and the output passes the same Zod schema.
 
+Live mode settings are `LLM_PROVIDER` (default `groq`), `LLM_MODEL` and `LLM_API_KEY`.
+Live mode is not implemented yet, so the service refuses to start with a key set unless
+`AI_MOCK=true`.
+
 ## Run it locally
 
-Start the monolith first (from the repo root: `docker compose up -d`), then:
+Start the monolith first (from `code/`: `docker compose up -d --build`), then:
 
 ```
-cd services/ai-service
-cp .env.example .env      # AI_MODE=mock, MONOLITH_URL and CATALOG_URL point at the monolith
+cd code/backend/services/ai-service
+cp .env.example .env      # AI_MOCK=true, MONOLITH_URL and CATALOG_URL point at the monolith
 npm install
 npm start                 # http://localhost:3001
 ```
