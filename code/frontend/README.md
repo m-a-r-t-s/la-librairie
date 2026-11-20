@@ -1,0 +1,1 @@
+# Frontend — React app (Vite), served by NGINX. Owner: Faiz (shell), each owner their pages

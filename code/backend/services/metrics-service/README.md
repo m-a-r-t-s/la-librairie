@@ -1,0 +1,1 @@
+# Metrics service — Request and AI usage metrics for the dashboard. Owner: Faiz
