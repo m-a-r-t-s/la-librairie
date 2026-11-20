@@ -14,8 +14,15 @@ Each service has its own folder and README with its setup, configuration, and te
 
 | Service | Folder | What it does | Status |
 |---|---|---|---|
-| Monolith (core backend) | `code/` | Catalog, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
-| AI service | [`services/ai-service/`](services/ai-service/README.md) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Skeleton: concierge works in mock mode |
+| Monolith (core backend) | [`code/backend/monolith/`](code/backend/monolith/) | Catalog, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
+| GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and Catalog | Prototype: `myShelves` working |
+| AI service | [`code/backend/services/ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Skeleton: concierge works in mock mode |
+| API gateway | [`code/backend/gateway/`](code/backend/gateway/) | Path routing, JWT check, request metrics | Planned |
+| Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia) | Planned |
+| Recommendation service | [`code/backend/services/recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Planned |
+| Reading Stats service | [`code/backend/services/reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics | Planned |
+| Metrics service | [`code/backend/services/metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard | Planned |
+| Frontend | [`code/frontend/`](code/frontend/) | React app | Planned |
 
 ## Project structure
 
