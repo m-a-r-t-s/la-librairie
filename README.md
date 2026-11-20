@@ -25,21 +25,27 @@ la-librairie/
 │   ├── package.json          npm workspaces: one `npm install` for every service
 │   ├── docker-compose.yml    Local stack
 │   ├── .env.example          Variables for Docker Compose
-│   └── backend/
-│       ├── monolith/         Express core: Bookshelf, History, Catalog (until extracted)
-│       │   ├── app.js, routes/, controllers/, services/, helpers/, db/
-│       │   ├── openapi.yaml  OpenAPI 3.1 specification (served at /api-docs)
-│       │   ├── Dockerfile, .dockerignore
-│       │   └── .env.example  Variables for running the monolith without Docker
-│       └── services/
-│           ├── graphql-service/   GraphQL API (prototype)
-│           └── ai-service/        AI Reading Concierge (mock mode)
+│   ├── backend/
+│   │   ├── gateway/          API gateway: routing, JWT check, metrics (planned)
+│   │   ├── monolith/         Express core: Bookshelf, History, Catalog (until extracted)
+│   │   │   ├── app.js, routes/, controllers/, services/, helpers/, db/
+│   │   │   ├── openapi.yaml  OpenAPI 3.1 specification (served at /api-docs)
+│   │   │   ├── Dockerfile, .dockerignore
+│   │   │   └── .env.example  Variables for running the monolith without Docker
+│   │   └── services/
+│   │       ├── ai-service/              AI Reading Concierge (mock mode)
+│   │       ├── catalog-service/         Book search and details (planned)
+│   │       ├── graphql-service/         GraphQL API (prototype)
+│   │       ├── metrics-service/         Request and AI usage metrics (planned)
+│   │       ├── reading-stats-service/   Per-user reading statistics (planned)
+│   │       └── recommendation-service/  AI picks and the user's decisions (planned)
+│   └── frontend/             React app (planned)
 ├── data/
 │   ├── init/                 Schema (001_schema.sql) and sample data (002_seed.sql)
 │   └── tests/                invalid_samples.sql: inserts the constraints must reject
 ├── tests/                    Postman collections and Newman results
-├── deploy/                   Deployment instructions and screenshots
-└── docs/                     GraphQL schema and other documentation
+├── deploy/                   Deployment instructions, screenshots, Kubernetes manifests (k8s/local, k8s/cloud)
+└── docs/                     GraphQL schema, OpenAPI files, other documentation
 ```
 
 ## Prerequisites
