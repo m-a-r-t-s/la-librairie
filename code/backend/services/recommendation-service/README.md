@@ -1,0 +1,1 @@
+# Recommendation service - Stores AI picks and the user’s decisions. Owner: Jacob

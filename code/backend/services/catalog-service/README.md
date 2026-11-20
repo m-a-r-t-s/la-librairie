@@ -1,0 +1,1 @@
+# Catalog service — Book search and details (Open Library, Google Books, Wikipedia). Owner: Faiz (extraction: Jacob)
