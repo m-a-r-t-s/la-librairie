@@ -2,7 +2,7 @@
 
 The API is deployed on [Render](https://render.com), a cloud platform that builds
 and runs Docker containers directly from a GitHub repository and offers managed
-PostgreSQL. The same `deploy/Dockerfile` is used locally and on Render.
+PostgreSQL. The same `code/backend/monolith/Dockerfile` is used locally and on Render.
 
 **Deployed API:** https://la-librairie-api.onrender.com
 (health check: `/api/health`, interactive docs: `/api-docs`)
@@ -46,8 +46,8 @@ The URL contains the database password: never commit it or include it in screens
 | Runtime | Docker |
 | Branch | `main` |
 | Root Directory | *(empty)* |
-| Dockerfile Path | `./deploy/Dockerfile` |
-| Docker Build Context Directory | `./code` |
+| Dockerfile Path | `./code/backend/monolith/Dockerfile` |
+| Docker Build Context Directory | `./code/backend/monolith` |
 | Health Check Path | `/api/health` |
 | Instance type | Free |
 
@@ -79,7 +79,7 @@ a quiet period can take up to a minute.
 
 | Problem | Fix |
 |---|---|
-| `failed to read dockerfile: open Dockerfile` | Set Dockerfile Path to `./deploy/Dockerfile` and leave Root Directory empty |
-| `COPY package*.json: not found` | Set Docker Build Context Directory to `./code` |
+| `failed to read dockerfile: open Dockerfile` | Set Dockerfile Path to `./code/backend/monolith/Dockerfile` and leave Root Directory empty |
+| `COPY package*.json: not found` | Set Docker Build Context Directory to `./code/backend/monolith` |
 | Deploy fails the health check | Check that `DATABASE_URL` is set to the **Internal** URL |
 | `relation "books" does not exist` | The schema has not been loaded (step 2) |

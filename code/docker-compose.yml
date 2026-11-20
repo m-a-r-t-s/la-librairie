@@ -1,5 +1,7 @@
 # Local development stack: PostgreSQL + the La LibrAIrie API.
 # Credentials come from the git-ignored .env file in this folder (copy .env.example).
+name: la-librairie
+
 services:
   db:
     image: postgres:16
@@ -12,7 +14,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./data/init:/docker-entrypoint-initdb.d
+      - ../data/init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
@@ -21,8 +23,8 @@ services:
 
   api:
     build:
-      context: ./code
-      dockerfile: ../deploy/Dockerfile
+      context: ./backend/monolith
+      dockerfile: Dockerfile
     container_name: librairie-api
     environment:
       # Inside Docker, the database host is the service name "db" (instead of localhost)
