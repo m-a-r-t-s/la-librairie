@@ -21,25 +21,25 @@ Each service has its own folder and README with its setup, configuration, and te
 
 ```
 la-librairie/
-├── code/              Node.js/Express backend
-│   ├── app.js           Express app: middleware, routes, error handling
-│   ├── routes/          URI and method → controller mappings
-│   ├── controllers/     Request/response handling
-│   ├── services/        Business logic, Open Library client, database queries
-│   ├── helpers/         Validation, error classes, error-handling middleware
-│   ├── db/pool.js       PostgreSQL connection pool
-│   ├── openapi.yaml     OpenAPI 3.1 specification (served at /api-docs)
-│   └── .env.example     Variables for running the backend without Docker
-├── services/          Phase III services, one folder each
-│   ├── ai-service/      AI service (Node.js/Express): see services/ai-service/README.md
-│   └── graphql-service/ GraphQL service (myShelves from the monolith + Catalog)
+├── code/
+│   ├── package.json          npm workspaces: one `npm install` for every service
+│   ├── docker-compose.yml    Local stack
+│   ├── .env.example          Variables for Docker Compose
+│   └── backend/
+│       ├── monolith/         Express core: Bookshelf, History, Catalog (until extracted)
+│       │   ├── app.js, routes/, controllers/, services/, helpers/, db/
+│       │   ├── openapi.yaml  OpenAPI 3.1 specification (served at /api-docs)
+│       │   ├── Dockerfile, .dockerignore
+│       │   └── .env.example  Variables for running the monolith without Docker
+│       └── services/
+│           ├── graphql-service/   GraphQL API (prototype)
+│           └── ai-service/        AI Reading Concierge (mock mode)
 ├── data/
-│   ├── init/            Schema (001_schema.sql) and sample data (002_seed.sql)
-│   └── tests/           invalid_samples.sql: inserts the constraints must reject
-├── tests/             Exported Postman collections (one per module)
-├── deploy/            Dockerfile, Docker ignore rules, deployment instructions
-├── docker-compose.yml Local stack: PostgreSQL + API
-└── .env.example       Variables for Docker Compose
+│   ├── init/                 Schema (001_schema.sql) and sample data (002_seed.sql)
+│   └── tests/                invalid_samples.sql: inserts the constraints must reject
+├── tests/                    Postman collections and Newman results
+├── deploy/                   Deployment instructions and screenshots
+└── docs/                     GraphQL schema and other documentation
 ```
 
 ## Prerequisites
@@ -52,8 +52,8 @@ la-librairie/
 Both `.env` files are git-ignored; credentials are never committed or built into the image.
 
 ```
-cp .env.example .env              # for Docker Compose
-cp code/.env.example code/.env    # for running the backend with npm
+cp code/.env.example code/.env                                       # for Docker Compose
+cp code/backend/monolith/.env.example code/backend/monolith/.env     # for running the monolith with npm
 ```
 
 Choose a local password and use the **same** user, password, and database name in both
@@ -61,15 +61,16 @@ files (in `code/.env` it is part of `DATABASE_URL`).
 
 | Variable | File | Purpose |
 |---|---|---|
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `.env` | Database credentials for Docker Compose |
-| `DATABASE_URL` | `code/.env` | PostgreSQL connection string for the backend |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `code/.env` | Database credentials for Docker Compose |
+| `DATABASE_URL` | `code/backend/monolith/.env` | PostgreSQL connection string for the backend |
 | `PORT` | both | Port the API listens on (default 3000) |
 
 ## 2. Run with Docker (database + API)
 
-From the repo root:
+From the code/ folder (all docker compose commands in this README run from there):
 
 ```
+cd code
 docker compose up --build -d     # build the API image and start both containers
 docker compose ps                # both running; the API reports (healthy)
 docker compose logs api          # view the API's logs
@@ -86,24 +87,22 @@ The API is then at **http://localhost:3000**, with interactive documentation at
 With the database running (`docker compose up -d db`):
 
 ```
-docker build -f deploy/Dockerfile -t la-librairie-api code
+docker build -t la-librairie-api code/backend/monolith
 docker run --rm --init -p 3001:3000 -e PORT=3000 -e DATABASE_URL=postgres://<user>:<password>@host.docker.internal:5432/<database> la-librairie-api
 ```
 
 This serves the API at http://localhost:3001. `host.docker.internal` lets the container
-reach the database on your machine (Docker Desktop). The build context is `code/`; the
-ignore rules for this build are in `deploy/Dockerfile.dockerignore`, which Docker reads
-because it sits next to the Dockerfile. A copy is also in code/.dockerignore for builders that only read that location.
+reach the database on your machine (Docker Desktop). The build context is code/backend/monolith/, and its .dockerignore is in the same folder.
 
 ## 3. Run the backend without Docker (for development)
 
 Start only the database in Docker, then run the backend with automatic restarts:
 
 ```
-docker compose up -d db
 cd code
+docker compose up -d db
 npm install
-npm run dev
+npm run dev -w backend/monolith
 ```
 
 Stop the API container first (`docker compose stop api`) if it is running, since both use port 3000.
@@ -185,7 +184,7 @@ independent services, and a Google Books fallback for catalog lookups.
 
 ## Deployment
 
-The API is deployed on Render from `deploy/Dockerfile`. See `deploy/` for the
+The API is deployed on Render from code/backend/monolith/Dockerfile. See `deploy/` for the
 deployment steps and configuration.
 
 **Deployed API:** https://la-librairie-api.onrender.com
@@ -194,12 +193,17 @@ deployment steps and configuration.
 
 The free instance sleeps when idle, so the first request may take up to a minute.
 
+### GraphQL service (prototype)
+
+From `code/`, with the monolith running: `npm run dev -w backend/services/graphql-service`,
+then open http://localhost:4000/graphql.
+
 ## External services and credentials
 
 - **Open Library** (book search and details): a public API that needs **no API key or login**.
   The backend calls it directly; no configuration is required.
 - **PostgreSQL**: credentials come from environment variables, never from the code.
-  Locally, copy `.env.example` to `.env` (and `code/.env.example` to `code/.env` when running
+  Locally, copy `.env.example` to `code/.env` (and `code/.env.example` to `code/backend/monolith/.env` when running
   without Docker) and choose your own values. On Render, `DATABASE_URL` is set in the
   service's environment settings. `.env` files are git-ignored and never committed.
 - **LLM API (planned for Phase III):** its key will also be a server-side environment

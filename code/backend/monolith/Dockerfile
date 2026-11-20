@@ -1,15 +1,15 @@
-# La LibrAIrie API image
-# Build context is the code/ folder:
-#   docker build -f deploy/Dockerfile -t la-librairie-api code
+# La LibrAIrie monolith image
+# Build context is this folder (code/backend/monolith):
+#   docker build -t la-librairie-api code/backend/monolith
 FROM node:22-alpine
 
 WORKDIR /app
 
 # Install production dependencies first (cached unless package files change)
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm install --omit=dev
 
-# Copy the application code (see deploy/Dockerfile.dockerignore for what is left out)
+# Copy the application code (see .dockerignore for what is left out)
 COPY . .
 
 ENV NODE_ENV=production
