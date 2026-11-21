@@ -48,7 +48,7 @@ la-librairie/
 │   │       └── recommendation-service/  AI picks and the user's decisions (planned)
 │   └── frontend/             React app (planned)
 ├── data/
-│   ├── init/                 Schema (001_schema.sql) and sample data (002_seed.sql)
+│   ├── init/                 Schema (001), sample data (002), auth columns and dev logins (003)
 │   └── tests/                invalid_samples.sql: inserts the constraints must reject
 ├── tests/                    Postman collections and Newman results
 ├── deploy/                   Deployment instructions, screenshots, Kubernetes manifests (k8s/local, k8s/cloud)
@@ -77,6 +77,8 @@ files (in `code/.env` it is part of `DATABASE_URL`).
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `code/.env` | Database credentials for Docker Compose |
 | `DATABASE_URL` | `code/backend/monolith/.env` | PostgreSQL connection string for the backend |
 | `PORT` | both | Port the API listens on (default 3000) |
+| `JWT_SECRET` | both | Signs and checks login tokens; must be the same in every service. The `.env.example` value works locally; on Render or GCP use a random one: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+| `JWT_EXPIRES_IN` | both | Token lifetime (default `1h`) |
 
 ## 2. Run with Docker (database + API)
 
@@ -122,9 +124,12 @@ Stop the API container first (`docker compose stop api`) if it is running, since
 
 ## 4. Database
 
-- **Schema and sample data:** `data/init/001_schema.sql` and `data/init/002_seed.sql`
-  run automatically when the database is first created. To reset and reload them:
-  `docker compose down -v && docker compose up -d`.
+- **Schema and sample data:** `data/init/001_schema.sql`, `002_seed.sql` and `003_auth.sql`
+  (password hashes and roles) run automatically when the database is first created.
+  To reset and reload them: `docker compose down -v && docker compose up -d`.
+  **A database created before `003_auth.sql` existed needs this reset once.**
+- **Development logins:** `reader1` / `reader1-password` (role `user`) and
+  `admin` / `admin-password` (role `admin`). For local use only.
 - **Sample data** includes edge cases: a book with no authors and no cover, and an empty shelf.
 - **Constraint tests:** each statement in `data/tests/invalid_samples.sql` should be rejected
   (duplicate shelf entry, rating outside 1–5, invalid status):
@@ -162,17 +167,28 @@ Stop the API container first (`docker compose stop api`) if it is running, since
   curl "http://localhost:3000/api/books/search?q=the%20hobbit&limit=3"
   curl -i http://localhost:3000/api/books/OL45804W
   curl "http://localhost:3000/api/users/1/history?status=read&minRating=4&excludeShelved=true"
+  TOKEN=$(curl -s http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"login":"reader1","password":"reader1-password"}' | jq -r .token)
+  curl http://localhost:3000/api/auth/me -H "Authorization: Bearer $TOKEN"
   ```
 
 ## Endpoints and status
 
 | Method | Path | Purpose | Status |
 |---|---|---|---|
+| POST | `/api/auth/register` | Create an account (role `user`) and get a token | ✅ Done |
+| POST | `/api/auth/login` | Sign in with username or email; returns a JWT (1 hour) | ✅ Done |
+| GET | `/api/auth/me` | The signed-in user (needs `Authorization: Bearer <token>`) | ✅ Done |
 | GET | `/api/health` | Server and database status | ✅ Done |
 | GET | `/api/books/search` | Search Open Library; normalized, cached results (`q`, `author`, `subject`, `limit`) | ✅ Done |
 | GET | `/api/books/{workId}` | Book details from cache, or fetched and cached (`X-Cache: HIT/MISS`) | ✅ Done |
 | POST | `/api/shelves/{shelfId}/books` | Add a book to a shelf (201; 409 if already on the shelf) | ✅ Done |
 | GET | `/api/users/{userId}/history` | Filtered reading history across all shelves (`status`, `minRating`, `subject`, `excludeShelved`) | ✅ Done |
+
+**Authentication.** Tokens are JWTs (HS256, issuer `la-librairie`) with the claims `sub` (user ID),
+`username` and `role`. Every service checks them with the shared helper
+`code/backend/monolith/helpers/jwtAuth.js`: copy it unchanged, add `jsonwebtoken`, set the same
+`JWT_SECRET`, and use `requireAuth()` (any signed-in user) or `requireAuth('admin')`.
+A missing, invalid or expired token returns 401; the wrong role returns 403.
 
 ### Reading history filters
 
@@ -216,9 +232,10 @@ then open http://localhost:4000/graphql.
 - **Open Library** (book search and details): a public API that needs **no API key or login**.
   The backend calls it directly; no configuration is required.
 - **PostgreSQL**: credentials come from environment variables, never from the code.
-  Locally, copy `.env.example` to `code/.env` (and `code/.env.example` to `code/backend/monolith/.env` when running
-  without Docker) and choose your own values. On Render, `DATABASE_URL` is set in the
+  Locally, copy `.env.example` to `code/.env` (and `code/.env.example` to `code/backend/monolith/.env.example` when running without Docker) and choose your own values. On Render, `DATABASE_URL` is set in the
   service's environment settings. `.env` files are git-ignored and never committed.
+- **JWT secret:** `JWT_SECRET` is an environment variable like the database credentials. On Render
+  it is set in the service's environment settings, with a different value from any local one.
 - **LLM API (planned for Phase III):** its key will also be a server-side environment
   variable, never committed or sent to the browser.
 
