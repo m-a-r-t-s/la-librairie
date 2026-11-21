@@ -48,7 +48,7 @@ la-librairie/
 │   │       └── recommendation-service/  AI picks and the user's decisions (planned)
 │   └── frontend/             React app (planned)
 ├── data/
-│   ├── init/                 Schema (001), sample data (002), auth columns and dev logins (003)
+│   ├── init/                 Schema (001), sample data (002), auth columns, and dev logins (003)
 │   └── tests/                invalid_samples.sql: inserts the constraints must reject
 ├── tests/                    Postman collections and Newman results
 ├── deploy/                   Deployment instructions, screenshots, Kubernetes manifests (k8s/local, k8s/cloud)
