@@ -16,6 +16,8 @@ servers:
 tags:
   - name: Health
     description: Service status
+  - name: Auth
+    description: Registration, login and JWT tokens used by every service
   - name: Catalog
     description: Book search and details, backed by Open Library with a PostgreSQL cache
   - name: Bookshelf
@@ -47,6 +49,89 @@ paths:
   # ---------------------------------------------------------------
   # Catalog (owner: Martha)
   # ---------------------------------------------------------------
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account and get a token
+      description: New accounts always have the role `user`. Admin accounts are created in the database.
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, email, password]
+              properties:
+                username: { type: string, pattern: '^[A-Za-z0-9_.-]{3,30}$', examples: [reader2] }
+                email: { type: string, format: email, maxLength: 254, examples: [reader2@example.com] }
+                password: { type: string, minLength: 8, maxLength: 128, examples: [correct-horse-battery] }
+      responses:
+        '201':
+          description: Account created; the response includes a token, so the user is signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: The username or email is already registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: That email is already registered }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with a username or email and get a token
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [login, password]
+              properties:
+                login: { type: string, description: Username or email, examples: [reader1] }
+                password: { type: string, maxLength: 128, examples: [reader1-password] }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Wrong username/email or password (the same message for both, so it does not reveal which accounts exist)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: Wrong username/email or password }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: The signed-in user
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The user the token belongs to
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/books/search:
     get:
       tags: [Catalog]
@@ -538,6 +623,29 @@ components:
             $ref: '#/components/schemas/Book'
       required: [query, count, results]
 
+    User:
+      type: object
+      properties:
+        id: { type: integer, examples: [1] }
+        username: { type: string, examples: [reader1] }
+        email: { type: string, format: email, examples: [reader1@example.com] }
+        role: { type: string, enum: [user, admin] }
+        createdAt: { type: string, format: date-time }
+      required: [id, username, email, role, createdAt]
+
+    AuthResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        token:
+          type: string
+          description: >
+            JWT (HS256, issuer `la-librairie`). Claims: `sub` (user ID as a string), `username`,
+            `role`, `iat`, `exp`. Send it as `Authorization: Bearer <token>` to every service.
+        tokenType: { type: string, enum: [Bearer] }
+        expiresAt: { type: string, format: date-time, description: When the token stops working (default 1 hour) }
+      required: [user, token, tokenType, expiresAt]
+
     Error:
       type: object
       description: Every error response uses this shape.
@@ -552,6 +660,26 @@ components:
       required: [error]
 
   responses:
+    Unauthorized:
+      description: Missing, malformed, invalid or expired token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            missing:
+              summary: No Authorization header
+              value: { error: 'Missing token: send "Authorization: Bearer <token>"' }
+            expired:
+              summary: Expired token
+              value: { error: 'Token has expired; please log in again' }
+    Forbidden:
+      description: Valid token, but the user's role is not allowed to do this
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { error: You do not have permission to do this }
     BadRequest:
       description: The request is invalid (bad parameters, body, or ID format)
       content:
@@ -598,3 +726,10 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
           example: { error: 'Internal server error' }
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token from POST /api/auth/register or POST /api/auth/login
