@@ -15,7 +15,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | Service | Folder | What it does | Status |
 |---|---|---|---|
 | Monolith (core backend) | [`code/backend/monolith/`](code/backend/monolith/) | Catalog, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
-| GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and Catalog | Prototype: `myShelves` working |
+| GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and Catalog | Prototype: `myShelves` working; runs in Compose |
 | AI service | [`code/backend/services/ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Skeleton: concierge works in mock mode |
 | API gateway | [`code/backend/gateway/`](code/backend/gateway/) | Path routing, JWT check, request metrics | Planned |
 | Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia) | Planned |
@@ -79,19 +79,32 @@ files (in `code/.env` it is part of `DATABASE_URL`).
 | `PORT` | both | Port the API listens on (default 3000) |
 | `JWT_SECRET` | both | Signs and checks login tokens; must be the same in every service. The `.env.example` value works locally; on Render or GCP use a random one: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `JWT_EXPIRES_IN` | both | Token lifetime (default `1h`) |
+| `AI_MOCK`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | `code/.env` | AI service settings. `AI_MOCK=true` (the default) needs no key |
 
-## 2. Run with Docker (database + API)
+## 2. Run with Docker
 
 From the code/ folder (all docker compose commands in this README run from there):
 
 ```
 cd code
-docker compose up --build -d     # build the API image and start both containers
-docker compose ps                # both running; the API reports (healthy)
-docker compose logs api          # view the API's logs
+docker compose up --build -d     # build the images and start the stack
+docker compose ps                # db, monolith and graphql-service running (healthy)
+docker compose logs monolith     # view a service's logs
 docker compose down              # stop (data is kept)
 docker compose down -v           # stop AND delete the database (schema and sample data reload on next start)
 ```
+
+The stack starts the database, the monolith (http://localhost:3000) and the GraphQL service
+(http://localhost:4000/graphql). Every service listens on port 3000 inside Docker and reaches the
+others by service name, e.g. `http://monolith:3000`.
+
+**Planned services** (gateway, AI, Catalog, Recommendation, Reading Stats, Metrics, frontend) are
+already in `docker-compose.yml` but marked `profiles: [planned]`, so `docker compose up` skips them.
+Owners: when your service has a Dockerfile, a `.dockerignore` and `GET /health`, delete its
+`profiles` line.
+
+**Upgrading from the Phase II stack:** the `api` service is now called `monolith`. Run
+`docker compose down --remove-orphans` once, or the old container keeps port 3000.
 
 The first start creates the database and loads `data/init/` automatically.
 The API is then at **http://localhost:3000**, with interactive documentation at
@@ -120,7 +133,7 @@ npm install
 npm run dev -w backend/monolith
 ```
 
-Stop the API container first (`docker compose stop api`) if it is running, since both use port 3000.
+Stop the API container first (`docker compose stop monolith`) if it is running, since both use port 3000.
 
 ## 4. Database
 
@@ -224,8 +237,8 @@ The free instance sleeps when idle, so the first request may take up to a minute
 
 ### GraphQL service (prototype)
 
-From `code/`, with the monolith running: `npm run dev -w backend/services/graphql-service`,
-then open http://localhost:4000/graphql.
+With Docker Compose it starts automatically: open http://localhost:4000/graphql.
+Without Docker, from `code/` with the monolith running: `npm run dev -w backend/services/graphql-service`.
 
 ## External services and credentials
 
