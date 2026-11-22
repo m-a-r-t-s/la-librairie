@@ -243,6 +243,149 @@ paths:
   # ---------------------------------------------------------------
   # Bookshelf (owner: Jacob)
   # ---------------------------------------------------------------
+  /api/shelves:
+    get:
+      tags: [Bookshelf]
+      summary: List my shelves
+      description: The signed-in user's shelves with their book counts, oldest first. Empty shelves are included.
+      operationId: listShelves
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The user's shelves
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shelves:
+                    type: array
+                    items: { $ref: '#/components/schemas/Shelf' }
+                required: [shelves]
+              example:
+                shelves:
+                  - { id: 1, name: Favorites, entryCount: 2, createdAt: '2026-11-21T08:30:00.000Z' }
+                  - { id: 3, name: Book Club, entryCount: 0, createdAt: '2026-11-21T08:30:00.000Z' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Bookshelf]
+      summary: Create a shelf
+      description: Shelf names are unique per user (another user may use the same name).
+      operationId: createShelf
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShelfInput' }
+            example: { name: Summer Reading }
+      responses:
+        '201':
+          description: The shelf was created
+          headers:
+            Location:
+              description: URL of the new shelf
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shelf' }
+              example: { id: 4, name: Summer Reading, entryCount: 0, createdAt: '2026-11-21T19:02:11.512Z' }
+        '400':
+          description: Missing or invalid name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: Invalid request body, details: ['name is required: 1-100 characters'] }
+        '409':
+          description: The user already has a shelf with this name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: 'You already have a shelf named "Summer Reading"' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/shelves/{shelfId}:
+    parameters:
+      - $ref: '#/components/parameters/ShelfId'
+    get:
+      tags: [Bookshelf]
+      summary: Get one of my shelves with its books
+      description: All entries on the shelf with their book details, newest first. Another user's shelf returns 404.
+      operationId: getShelf
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The shelf and its entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShelfWithEntries' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: The shelf does not exist or is not yours
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: No shelf found with ID 999 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Bookshelf]
+      summary: Rename a shelf
+      operationId: renameShelf
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShelfInput' }
+            example: { name: Club Picks }
+      responses:
+        '200':
+          description: The renamed shelf
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shelf' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: The shelf does not exist or is not yours
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: No shelf found with ID 999 }
+        '409':
+          description: The user already has a shelf with this name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: 'You already have a shelf named "Favorites"' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Bookshelf]
+      summary: Delete a shelf and its entries
+      description: The shelf's entries are deleted with it; the cached books are kept.
+      operationId: deleteShelf
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The shelf was deleted
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: The shelf does not exist or is not yours
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: No shelf found with ID 999 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/shelves/{shelfId}/books:
     post:
       tags: [Bookshelf]
@@ -250,8 +393,11 @@ paths:
       description: >
         Adds an Open Library work to a shelf. The book is taken from our cache, or
         fetched from Open Library and cached on a cache miss. A book can be on a
-        given shelf only once; adding it again returns 409.
+        given shelf only once; adding it again returns 409. The shelf must belong to the
+        signed-in user; another user's shelf returns 404.
       operationId: addBookToShelf
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/ShelfId'
       requestBody:
@@ -320,8 +466,9 @@ paths:
                 invalidShelfId:
                   summary: Malformed shelf ID
                   value: { error: shelfId must be a positive whole number }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
-          description: The shelf or the Open Library work does not exist
+          description: The shelf does not exist or is not yours, or the Open Library work does not exist
           content:
             application/json:
               schema:
@@ -343,6 +490,77 @@ paths:
           $ref: '#/components/responses/UpstreamUnavailable'
         '500':
           $ref: '#/components/responses/InternalError'
+
+  /api/shelves/{shelfId}/books/{workId}:
+    parameters:
+      - $ref: '#/components/parameters/ShelfId'
+      - $ref: '#/components/parameters/WorkId'
+    patch:
+      tags: [Bookshelf]
+      summary: Update a book on a shelf
+      description: >
+        Changes the status, rating and/or notes. Only the fields sent are changed;
+        null clears the rating or the notes. `updatedAt` is set automatically.
+      operationId: updateShelfEntry
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { $ref: '#/components/schemas/ReadingStatus' }
+                rating: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+                notes: { type: [string, 'null'], maxLength: 5000 }
+              minProperties: 1
+              additionalProperties: false
+            example: { status: read, rating: 5 }
+      responses:
+        '200':
+          description: The updated entry with its book details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShelfEntry' }
+        '400':
+          description: Invalid IDs or body
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                empty:
+                  summary: Nothing to update
+                  value: { error: Nothing to update, details: ['Send at least one of: status, rating, notes'] }
+                invalid:
+                  summary: Bad values
+                  value: { error: Invalid request body, details: ['rating must be a whole number from 1 to 5, or null'] }
+        '404':
+          description: The shelf does not exist or is not yours, or the book is not on it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: Book OL27448W is not on shelf 2 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Bookshelf]
+      summary: Remove a book from a shelf
+      operationId: removeShelfEntry
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The book was removed from the shelf
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: The shelf does not exist or is not yours, or the book is not on it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: Book OL27448W is not on shelf 2 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
 
   # ---------------------------------------------------------------
   # History (owner: Faiz)
@@ -552,6 +770,32 @@ components:
       type: string
       enum: [wantToRead, reading, read]
       default: wantToRead
+
+    Shelf:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        entryCount: { type: integer, minimum: 0, description: Number of books on the shelf }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, entryCount, createdAt]
+
+    ShelfInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: 'Trimmed; unique among the user''s shelves' }
+      required: [name]
+      additionalProperties: false
+
+    ShelfWithEntries:
+      allOf:
+        - $ref: '#/components/schemas/Shelf'
+        - type: object
+          properties:
+            entries:
+              type: array
+              items: { $ref: '#/components/schemas/ShelfEntry' }
+          required: [entries]
 
     ShelfEntry:
       type: object
