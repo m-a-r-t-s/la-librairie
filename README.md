@@ -159,15 +159,13 @@ Stop the API container first (`docker compose stop monolith`) if it is running, 
 
   ```
   npx newman run tests/catalog.postman_collection.json
-  npx newman run tests/bookshelf.postman_collection.json
+  npx newman run tests/shelves.postman_collection.json
   npx newman run tests/history.postman_collection.json
   ```
 
-  The bookshelf collection adds a book to a shelf (201), reads it back through the history
-  API, and checks the duplicate (409) and validation errors. On a database where it has
-  already run, the first request returns 409 instead of 201; `docker compose down -v` resets
-  the sample data. The added book is still there after `docker compose down` and `up`
-  (without `-v`), which shows the data persists across restarts.
+  The shelves collection logs in, creates its own shelf, adds, updates and removes a book,
+  checks the 400/401/404/409 cases, checks that a second user cannot see or change the
+  shelf (404), and deletes the shelf at the end, so it can be run repeatedly.
 
   The collections use a `baseUrl` variable (default `http://localhost:3000`). To test the
   deployed API instead, add `--env-var baseUrl=https://la-librairie-api.onrender.com`.
@@ -194,7 +192,14 @@ Stop the API container first (`docker compose stop monolith`) if it is running, 
 | GET | `/api/health` | Server and database status | ✅ Done |
 | GET | `/api/books/search` | Search Open Library; normalized, cached results (`q`, `author`, `subject`, `limit`) | ✅ Done |
 | GET | `/api/books/{workId}` | Book details from cache, or fetched and cached (`X-Cache: HIT/MISS`) | ✅ Done |
-| POST | `/api/shelves/{shelfId}/books` | Add a book to a shelf (201; 409 if already on the shelf) | ✅ Done |
+| GET | `/api/shelves` | My shelves with book counts (token) | ✅ Done |
+| POST | `/api/shelves` | Create a shelf (409 if the name is taken) (token) | ✅ Done |
+| GET | `/api/shelves/{shelfId}` | One of my shelves with its books (token) | ✅ Done |
+| PATCH | `/api/shelves/{shelfId}` | Rename a shelf (token) | ✅ Done |
+| DELETE | `/api/shelves/{shelfId}` | Delete a shelf and its entries (token) | ✅ Done |
+| POST | `/api/shelves/{shelfId}/books` | Add a book to a shelf (201; 409 if already on it) (token) | ✅ Done |
+| PATCH | `/api/shelves/{shelfId}/books/{workId}` | Update status, rating or notes (token) | ✅ Done |
+| DELETE | `/api/shelves/{shelfId}/books/{workId}` | Remove a book from a shelf (token) | ✅ Done |
 | GET | `/api/users/{userId}/history` | Filtered reading history across all shelves (`status`, `minRating`, `subject`, `excludeShelved`) | ✅ Done |
 
 **Authentication.** Tokens are JWTs (HS256, issuer `la-librairie`) with the claims `sub` (user ID),
@@ -202,6 +207,7 @@ Stop the API container first (`docker compose stop monolith`) if it is running, 
 `code/backend/monolith/helpers/jwtAuth.js`: copy it unchanged, add `jsonwebtoken`, set the same
 `JWT_SECRET`, and use `requireAuth()` (any signed-in user) or `requireAuth('admin')`.
 A missing, invalid or expired token returns 401; the wrong role returns 403.
+Shelf routes only show the signed-in user's own shelves; another user's shelf returns 404.
 
 ### Reading history filters
 
@@ -219,7 +225,7 @@ cache, so history works even when Open Library is down. All filters are optional
 An unknown user returns 404; no matching entries returns 200 with an empty list; an invalid
 user ID or filter returns 400 with details.
 
-**Planned for Phase III:** shelf management (create, list, update, and remove entries), the
+**Planned for Phase III:** the
 AI Reading Concierge (`POST /api/users/{userId}/recommendations` and approving or rejecting
 recommendations), the frontend, an API gateway with Catalog and Recommendation as
 independent services, and a Google Books fallback for catalog lookups.
