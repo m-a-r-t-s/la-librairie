@@ -1,0 +1,80 @@
+# TEMPLATE for a La LibrAIrie Node service. Copy it, don't apply it:
+#   cp deploy/k8s/templates/service.yaml deploy/k8s/local/20-<service-name>.yaml
+# Then replace every SERVICE-NAME (e.g. catalog-service) and check each TODO.
+#
+# What every service gets:
+#   - all shared settings from the ConfigMap (service URLs, AI_MOCK, PORT=3000 ...)
+#   - only the secrets it needs, by name, from the Secret
+#   - health probes on GET /health (contracts section 1), resource limits, non-root user
+#   - a ClusterIP Service: reachable inside the cluster as http://SERVICE-NAME:3000
+#
+# Image: built for minikube with
+#   minikube image build -t la-librairie/SERVICE-NAME:dev code/backend/services/SERVICE-NAME
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: SERVICE-NAME
+  namespace: la-librairie
+  labels:
+    app: SERVICE-NAME
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  replicas: 1                                   # TODO: 2 for stateless services worth showing load balancing
+  selector:
+    matchLabels:
+      app: SERVICE-NAME
+  template:
+    metadata:
+      labels:
+        app: SERVICE-NAME
+        app.kubernetes.io/part-of: la-librairie
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                         # the "node" user of the node:22-alpine image
+      containers:
+      - name: SERVICE-NAME
+        image: la-librairie/SERVICE-NAME:dev
+        imagePullPolicy: IfNotPresent           # use the image built in minikube; don't look on Docker Hub
+        ports:
+        - containerPort: 3000
+        envFrom:
+        - configMapRef:
+            name: la-librairie-config
+        env:                                    # TODO: keep only the secrets this service needs
+        - name: JWT_SECRET
+          valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: JWT_SECRET } }
+        # - name: DATABASE_URL                  # services that use the database
+        #   valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: DATABASE_URL } }
+        # - name: LLM_API_KEY                   # ai-service only
+        #   valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: LLM_API_KEY } }
+        readinessProbe:                         # ready for traffic?
+          httpGet: { path: /health, port: 3000 } # TODO: the monolith uses /api/health
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:                          # still alive? (restarts the container if not)
+          httpGet: { path: /health, port: 3000 }
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 50m, memory: 64Mi }
+          limits: { cpu: 250m, memory: 256Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: SERVICE-NAME
+  namespace: la-librairie
+  labels:
+    app: SERVICE-NAME
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  type: ClusterIP                               # internal only; only the frontend is exposed (NodePort)
+  selector:
+    app: SERVICE-NAME
+  ports:
+  - port: 3000
+    targetPort: 3000
