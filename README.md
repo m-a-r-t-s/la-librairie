@@ -141,8 +141,8 @@ Stop the API container first (`docker compose stop monolith`) if it is running, 
   (password hashes and roles) run automatically when the database is first created.
   To reset and reload them: `docker compose down -v && docker compose up -d`.
   **A database created before `003_auth.sql` existed needs this reset once.**
-- **Development logins:** `reader1` / `reader1-password` (role `user`) and
-  `admin` / `admin-password` (role `admin`). For local use only.
+- **Development logins** (local database only): `reader1` / `reader1-password` (role `user`) and
+  `admin` / `admin-password` (role `admin`). The deployed admin account uses a different, private password.
 - **Sample data** includes edge cases: a book with no authors and no cover, and an empty shelf.
 - **Constraint tests:** each statement in `data/tests/invalid_samples.sql` should be rejected
   (duplicate shelf entry, rating outside 1–5, invalid status):
