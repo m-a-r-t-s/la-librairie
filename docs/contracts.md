@@ -1,0 +1,254 @@
+# Service Contracts
+
+How La LibrAIrie's services talk to each other. Code against these, and change them only by
+updating this file in a pull request that the affected owners approve.
+
+**Status key:** ✅ agreed (already built) · 📝 proposed (owner: please confirm or edit by **Mon Nov 23**)
+
+| # | Contract | Owner | Status |
+|---|---|---|---|
+| 1 | [Names, ports and environment variables](#1-names-ports-and-environment-variables) | Everyone | ✅ (in `docker-compose.yml`) |
+| 2 | [Authentication (JWT)](#2-authentication-jwt) | Martha | ✅ |
+| 3 | [Errors](#3-errors) | Everyone | 📝 |
+| 4 | [Gateway routes](#4-gateway-routes) | Martha | 📝 |
+| 5 | [Catalog API](#5-catalog-api) | Faiz (extraction: Jacob) | 📝 |
+| 6 | [Recommendation, AI and Reading Stats APIs](#6-recommendation-ai-and-reading-stats-apis) | Jacob, Faiz | 📝 |
+| 7 | [Metrics](#7-metrics) | Faiz | 📝 |
+| 8 | [Shelves and history API](#8-shelves-and-history-api) | Martha | ✅ |
+| 9 | [Frontend shell](#9-frontend-shell) | Faiz | 📝 |
+
+---
+
+## 1. Names, ports and environment variables
+
+Every service listens on **port 3000 inside its container** and calls the others **by service
+name**. The host ports are only for testing a service directly.
+
+| Service (Compose / Kubernetes name) | Owner | Host port (Compose) | URL inside the cluster |
+|---|---|---|---|
+| `db` (PostgreSQL) | Martha | 5432 | `db:5432` |
+| `monolith` | Martha | 3000 | `http://monolith:3000` |
+| `ai-service` | Jacob | 3001 | `http://ai-service:3000` |
+| `catalog-service` | Faiz | 3002 | `http://catalog-service:3000` |
+| `recommendation-service` | Jacob | 3003 | `http://recommendation-service:3000` |
+| `reading-stats-service` | Faiz | 3004 | `http://reading-stats-service:3000` |
+| `metrics-service` | Faiz | 3005 | `http://metrics-service:3000` |
+| `graphql-service` | Martha | 4000 | `http://graphql-service:3000` |
+| `gateway` | Martha | 8080 | `http://gateway:3000` |
+| `frontend` (NGINX) | Faiz | 8081 | `http://frontend:80` |
+
+**Environment variables** (set in `code/.env` for Compose, ConfigMap/Secret in Kubernetes):
+
+| Variable | Used by | Notes |
+|---|---|---|
+| `PORT` | every service | Always `3000` in containers |
+| `DATABASE_URL` | monolith, catalog, recommendation | `postgres://user:password@db:5432/librairie` |
+| `JWT_SECRET`, `JWT_EXPIRES_IN` | every service that checks tokens | Same secret everywhere; Secret in Kubernetes |
+| `MONOLITH_URL`, `CATALOG_URL`, `RECOMMENDATION_URL`, `READING_STATS_URL`, `METRICS_URL`, `AI_URL`, `GRAPHQL_URL` | callers of those services | e.g. `CATALOG_URL=http://catalog-service:3000` |
+| `AI_MOCK`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | ai-service only | `AI_MOCK=true` by default; the key is a Secret |
+
+**Health check:** every service answers `GET /health` with status `200` (body e.g. `{"status":"ok"}`)
+when it is up. Exception: the monolith's is `GET /api/health`, which also reports the database.
+Compose and Kubernetes probes use it.
+
+**Adding your service to Compose:** when your service first runs in Docker, open a PR that
+adds its `Dockerfile` and `.dockerignore`, deletes its `profiles: [planned]` line in
+`docker-compose.yml`, and makes `GET /health` return 200. Tag Martha, who checks it with
+`docker compose up` before merging. No `.env` files or real keys in the PR; with
+`AI_MOCK=true` everything must start without any key.
+
+---
+
+## 2. Authentication (JWT)
+
+- **Issued by** the monolith: `POST /api/auth/register`, `POST /api/auth/login`; `GET /api/auth/me`.
+- **Sent as** `Authorization: Bearer <token>`.
+- **Token:** HS256, issuer `la-librairie`, lifetime `JWT_EXPIRES_IN` (default 1 h). Claims:
+
+  | Claim | Example | Meaning |
+  |---|---|---|
+  | `sub` | `"1"` | User ID (a string; `req.user.id` is a number) |
+  | `username` | `"reader1"` | |
+  | `role` | `"user"` or `"admin"` | |
+  | `iat`, `exp` | | Issued / expires (seconds) |
+
+- **Checking it:** copy `code/backend/monolith/helpers/jwtAuth.js` into your service unchanged,
+  `npm install jsonwebtoken`, set `JWT_SECRET`, then:
+
+  ```js
+  const { requireAuth } = require('./jwtAuth');
+  router.get('/mine', requireAuth(), handler);           // any signed-in user
+  router.delete('/x/:id', requireAuth('admin'), handler); // admins only
+  // req.user = { id: 1, username: 'reader1', role: 'user' }
+  ```
+
+- **Responses:** missing, malformed, invalid or expired token → `401`; valid token, wrong role → `403`.
+- **Service-to-service calls on behalf of a user** (GraphQL, AI chains): forward the user's
+  `Authorization` header unchanged. Services never invent their own tokens, and never take a user
+  ID from the request body when the token already says who the user is.
+- **Development logins** (local database only): `reader1 / reader1-password`, `admin / admin-password`.
+
+---
+
+## 3. Errors
+
+📝 **Proposed (everyone):** keep the format the monolith already uses, and let the **HTTP status**
+carry the meaning.
+
+```json
+{ "error": "No shelf found with ID 9", "details": ["optional", "specific problems"] }
+```
+
+| Status | When |
+|---|---|
+| 400 | Invalid input (`details` lists each problem) |
+| 401 / 403 | Token missing or invalid / wrong role |
+| 404 | Not found, **or belongs to another user** (never reveal that it exists) |
+| 409 | Duplicate (e.g. book already on the shelf) |
+| 502 / 503 / 504 | A service or external API failed / is down / timed out |
+| 500 | Unexpected error (never send stack traces or database messages) |
+
+GraphQL turns these into `extensions.code`: 400 → `BAD_USER_INPUT`, 401 → `UNAUTHENTICATED`,
+403 → `FORBIDDEN`, 404 → `NOT_FOUND`, 409 → `CONFLICT`, 502/503/504 → `SERVICE_UNAVAILABLE`,
+otherwise `INTERNAL_SERVER_ERROR`.
+
+---
+
+## 4. Gateway routes
+
+📝 **Proposed (Martha; frontend and owners confirm):** the browser talks **only to the gateway**
+(through the frontend's NGINX: `/api/` and `/graphql` are forwarded to `http://gateway:3000`).
+The gateway checks the token, forwards the request **with its `Authorization` header**, reports it
+to Metrics, and adds an `X-Request-Id` header. Services still check the token themselves.
+
+| Path | Goes to | Token |
+|---|---|---|
+| `/api/auth/*` | monolith | no |
+| `/api/shelves/*`, `/api/users/*/history` | monolith | yes |
+| `/api/books/*` | catalog-service (monolith until extracted) | no |
+| `/graphql` | graphql-service | yes |
+| `/api/recommendations/*` | recommendation-service | yes |
+| `/api/ai/*` | ai-service | yes |
+| `/api/stats/*` | reading-stats-service | yes |
+| `/api/metrics/*` | metrics-service | yes (`admin` for the dashboard?) |
+| `/health` | the gateway itself | no |
+
+Services keep their own paths (the gateway does not rewrite them), so `GET /api/books/OL27448W`
+reaches the Catalog as `GET /api/books/OL27448W`.
+
+---
+
+## 5. Catalog API
+
+📝 **Proposed (Faiz, Jacob):** keep the monolith's current endpoints and add one batch endpoint.
+
+| Endpoint | Status | Response |
+|---|---|---|
+| `GET /api/books/search?q=&author=&subject=&limit=` | ✅ exists | `{ query, count, results: [Book] }` (limit 1–50, default 10) |
+| `GET /api/books/{workId}` | ✅ exists | `Book`, header `X-Cache: HIT/MISS`; 404 if unknown |
+| `GET /api/books?ids=OL27448W,OL82563W` | 📝 new | `{ books: [Book], missing: [workId] }`, at most 50 IDs, order of `ids` kept |
+
+The batch endpoint lets GraphQL's DataLoader fetch every book on a page in **one** request.
+
+**Book** (field names as today):
+
+```json
+{
+  "workId": "OL27448W", "title": "The Lord of the Rings", "authors": ["J.R.R. Tolkien"],
+  "coverId": 14625765, "coverUrl": "https://covers.openlibrary.org/b/id/14625765-M.jpg",
+  "subjects": ["Fantasy"], "firstPublishYear": 1954, "pageCount": 1216
+}
+```
+
+`coverId`, `coverUrl`, `firstPublishYear` and `pageCount` may be `null`. The Catalog is the only
+service that writes to the `books` table; work IDs and the column names stay as they are, since
+shelf entries reference them.
+
+**To confirm:** new fields from Google Books / Wikipedia (e.g. `description`, `wikipediaUrl`)?
+Timeouts and fallback order for the three external APIs?
+
+---
+
+## 6. Recommendation, AI and Reading Stats APIs
+
+📝 **Proposed, owners to fill in.** Suggested rule: **the user comes from the token**, so paths
+have no `userId` (`/mine`-style), and a user can never ask for someone else's data.
+
+### AI service (Jacob)
+
+| Endpoint | Purpose | Response |
+|---|---|---|
+| `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain) | _Jacob: structured output_ |
+| `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain) | _Jacob: structured output_ |
+
+Today the concierge is at `POST /api/users/{userId}/recommendations`. Moving it under `/api/ai/`
+keeps the gateway's routing simple (`/api/users/*` is the monolith).
+
+### Recommendation service (Jacob)
+
+| Endpoint | Purpose | Response |
+|---|---|---|
+| `GET /api/recommendations` | My recommendations (`?status=proposed`) | _Jacob_ |
+| `POST /api/recommendations/{id}/accept` `{ shelfId }` | Accept: adds the book to my shelf via the monolith, with my token | _Jacob_ |
+| `POST /api/recommendations/{id}/reject` | Reject | _Jacob_ |
+
+### Reading Stats service (Faiz)
+
+| Endpoint | Purpose | Response |
+|---|---|---|
+| `GET /api/stats/me?year=2026` | My reading statistics | _Faiz_ |
+
+**For GraphQL:** which of these should the GraphQL schema expose? (Currently planned: shelves,
+entries, books; recommendations optional.)
+
+---
+
+## 7. Metrics
+
+📝 **Proposed (Faiz):** the gateway and the AI service report events **without waiting for an
+answer** (500 ms timeout, errors only logged), so Metrics being down never breaks a request.
+
+| Endpoint | Sent by | Body |
+|---|---|---|
+| `POST /api/metrics/requests` | gateway, after each response | `{ requestId, service, method, path, status, durationMs, timestamp }` |
+| `POST /api/metrics/ai` | ai-service, after each chain | `{ chain, model, mock, ok, durationMs, promptTokens, completionTokens, timestamp }` |
+| `GET /api/metrics/...` | frontend dashboard | _Faiz: what the charts need_ |
+
+`path` is the route pattern (e.g. `/api/shelves/:shelfId`), not the raw URL, so IDs don't
+create thousands of separate rows.
+
+---
+
+## 8. Shelves and history API
+
+✅ **Built (Martha).** Full details in `code/backend/monolith/openapi.yaml` (Swagger UI at `/api-docs`).
+Every shelf route needs a token and works on **the signed-in user's own shelves**.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/shelves` | My shelves: `{ shelves: [{ id, name, entryCount, createdAt }] }` |
+| `POST /api/shelves` `{ name }` | Create (409 if I already have that name) |
+| `GET /api/shelves/{shelfId}` | One shelf with `entries: [ShelfEntry]` (each with its `book`) |
+| `PATCH /api/shelves/{shelfId}` `{ name }` | Rename |
+| `DELETE /api/shelves/{shelfId}` | Delete with its entries |
+| `POST /api/shelves/{shelfId}/books` `{ workId, status?, rating?, notes? }` | Add a book (409 if already there) |
+| `PATCH /api/shelves/{shelfId}/books/{workId}` `{ status?, rating?, notes? }` | Update (`null` clears rating/notes) |
+| `DELETE /api/shelves/{shelfId}/books/{workId}` | Remove a book |
+| `GET /api/users/{userId}/history?status=&minRating=&subject=&excludeShelved=` | Reading history across shelves |
+
+`status` is `wantToRead`, `reading` or `read`; `rating` is 1–5 or `null`.
+
+**History will require a token** once GraphQL and the AI service forward the user's token
+(target: Dec 1). The `userId` in the path must then match the token (or the caller is an admin).
+
+---
+
+## 9. Frontend shell
+
+📝 **Proposed (Faiz), to fill in:**
+
+- **Pages and routes:** e.g. `/` (home), `/search`, `/shelves` (My Shelves, Martha), `/recommendations`, `/year`, `/stats`, `/dashboard`.
+- **API base:** relative URLs (`/api/...`, `/graphql`), so the same build works in Compose, Kubernetes and GCP.
+- **Token:** stored where? (suggestion: `sessionStorage`), and sent by one shared `fetch` helper that adds `Authorization` and sends the user to login on a 401.
+- **GraphQL client:** plain `fetch` POST to `/graphql`, or a library (Apollo / urql)?
+- **How a page plugs in:** one file under `src/pages/`, one line in the router.
