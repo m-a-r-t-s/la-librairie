@@ -1,0 +1,69 @@
+# API gateway: single entry point, routing, JWT check, metrics. Owner: Martha
+# Image: minikube image build -t la-librairie/gateway:dev code/backend/gateway
+# PLACEHOLDER until the gateway exists (target Dec 1): replicas is 0, so applying the folder
+# creates the Deployment and Service but starts no pods. When the image exists, set replicas: 2.
+# The frontend's NGINX forwards /api/ and /graphql here (http://gateway:3000).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: la-librairie
+  labels:
+    app: gateway
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  replicas: 0                                   # -> 2 once the gateway image exists
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+        app.kubernetes.io/part-of: la-librairie
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                         # the "node" user of the node:22-alpine image
+      containers:
+      - name: gateway
+        image: la-librairie/gateway:dev
+        imagePullPolicy: IfNotPresent           # use the image built in minikube; don't look on Docker Hub
+        ports:
+        - containerPort: 3000
+        envFrom:
+        - configMapRef:
+            name: la-librairie-config
+        env:
+        - name: JWT_SECRET
+          valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: JWT_SECRET } }
+        readinessProbe:                         # ready for traffic?
+          httpGet: { path: /health, port: 3000 }
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:                          # still alive? (restarts the container if not)
+          httpGet: { path: /health, port: 3000 }
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 50m, memory: 64Mi }
+          limits: { cpu: 250m, memory: 256Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: la-librairie
+  labels:
+    app: gateway
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  type: ClusterIP                               # internal only; only the frontend is exposed (NodePort)
+  selector:
+    app: gateway
+  ports:
+  - port: 3000
+    targetPort: 3000
