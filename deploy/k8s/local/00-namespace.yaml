@@ -1,0 +1,9 @@
+# La LibrAIrie on Kubernetes (local: minikube)
+# Everything lives in this namespace, so one command removes it all:
+#   kubectl delete namespace la-librairie
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: la-librairie
+  labels:
+    app.kubernetes.io/part-of: la-librairie
