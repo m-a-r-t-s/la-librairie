@@ -1,8 +1,28 @@
-# Local development stack: PostgreSQL + the La LibrAIrie API.
-# Credentials come from the git-ignored .env file in this folder (copy .env.example).
+# La LibrAIrie - local stack (Phase III)
+#
+#   cp .env.example .env        once; then edit .env (it is git-ignored)
+#   docker compose up --build   from this folder (code/)
+#
+# Every service listens on port 3000 inside its container and reaches the others by
+# service name (http://monolith:3000, http://catalog-service:3000, ...). The published
+# host ports below are only for testing a service directly.
+#
+# PLACEHOLDERS: services marked "profiles: [planned]" are skipped by "docker compose up".
+# Owners: when your service has a Dockerfile, .dockerignore and GET /health, delete the
+# "profiles" line and fill in its environment. (To try one early:
+# docker compose --profile planned up --build <service>.)
 name: la-librairie
 
+# Shared settings, merged into each service's environment with "<<: *jwt"
+x-jwt: &jwt
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in code/.env (see .env.example)}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+
+x-database: &database
+  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+
 services:
+  # ---------------------------------------------------------------- data
   db:
     image: postgres:16
     container_name: librairie-db
@@ -21,22 +41,132 @@ services:
       timeout: 5s
       retries: 10
 
-  api:
-    build:
-      context: ./backend/monolith
-      dockerfile: Dockerfile
-    container_name: librairie-api
+  # ---------------------------------------------------------------- running
+  # Core API: auth (JWT), shelves, history, and Catalog until it is extracted. Owner: Martha
+  monolith:
+    build: ./backend/monolith
+    container_name: librairie-monolith
     environment:
-      # Inside Docker, the database host is the service name "db" (instead of localhost)
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      PORT: ${PORT:-3000}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in code/.env (see backend/monolith/.env.example)}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      <<: [*jwt, *database]
+      PORT: 3000
     ports:
-      - "${PORT:-3000}:${PORT:-3000}"
+      - "3000:3000"
     depends_on:
-      db:
-        condition: service_healthy   # wait until Postgres accepts connections
+      db: { condition: service_healthy }
+    healthcheck:                               # faster than the Dockerfile's 30 s, so dependents start sooner
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # GraphQL API for the My Shelves page. Owner: Martha
+  graphql-service:
+    build: ./backend/services/graphql-service
+    environment:
+      <<: *jwt
+      PORT: 3000
+      MONOLITH_URL: http://monolith:3000
+      CATALOG_URL: http://monolith:3000        # -> http://catalog-service:3000 once extracted
+    ports:
+      - "4000:3000"                            # GraphiQL: http://localhost:4000/graphql
+    depends_on:
+      monolith: { condition: service_healthy }
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- placeholders
+  # API gateway: single entry point, routing, JWT check, metrics. Owner: Martha
+  gateway:
+    profiles: [planned]
+    build: ./backend/gateway
+    environment:
+      <<: *jwt
+      PORT: 3000
+      MONOLITH_URL: http://monolith:3000
+      GRAPHQL_URL: http://graphql-service:3000
+      CATALOG_URL: http://catalog-service:3000
+      RECOMMENDATION_URL: http://recommendation-service:3000
+      READING_STATS_URL: http://reading-stats-service:3000
+      METRICS_URL: http://metrics-service:3000
+      AI_URL: http://ai-service:3000
+    ports:
+      - "8080:3000"
+    restart: unless-stopped
+
+  # AI chains (Reading Concierge, My Reading Year); the only service with the LLM key. Owner: Jacob
+  ai-service:
+    profiles: [planned]
+    build: ./backend/services/ai-service
+    environment:
+      <<: *jwt
+      PORT: 3000
+      MONOLITH_URL: http://monolith:3000
+      CATALOG_URL: http://monolith:3000        # -> http://catalog-service:3000 once extracted
+      AI_MOCK: ${AI_MOCK:-true}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    ports:
+      - "3001:3000"
+    restart: unless-stopped
+
+  # Book search and details (Open Library, Google Books, Wikipedia). Owner: Faiz (extraction: Jacob)
+  catalog-service:
+    profiles: [planned]
+    build: ./backend/services/catalog-service
+    environment:
+      <<: [*jwt, *database]
+      PORT: 3000
+    ports:
+      - "3002:3000"
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+  # AI picks and the user's decisions. Owner: Jacob
+  recommendation-service:
+    profiles: [planned]
+    build: ./backend/services/recommendation-service
+    environment:
+      <<: [*jwt, *database]
+      PORT: 3000
+    ports:
+      - "3003:3000"
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Per-user reading statistics. Owner: Faiz
+  reading-stats-service:
+    profiles: [planned]
+    build: ./backend/services/reading-stats-service
+    environment:
+      <<: *jwt
+      PORT: 3000
+      MONOLITH_URL: http://monolith:3000
+    ports:
+      - "3004:3000"
+    restart: unless-stopped
+
+  # Request and AI usage metrics for the dashboard. Owner: Faiz
+  metrics-service:
+    profiles: [planned]
+    build: ./backend/services/metrics-service
+    environment:
+      <<: *jwt
+      PORT: 3000
+    ports:
+      - "3005:3000"
+    restart: unless-stopped
+
+  # React app served by NGINX; /api and /graphql go to the gateway. Owner: Faiz (shell)
+  frontend:
+    profiles: [planned]
+    build: ./frontend
+    ports:
+      - "8081:80"
+    restart: unless-stopped
 
 volumes:
   pgdata:
