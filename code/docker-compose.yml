@@ -78,7 +78,6 @@ services:
   # ---------------------------------------------------------------- placeholders
   # API gateway: single entry point, routing, JWT check, metrics. Owner: Martha
   gateway:
-    profiles: [planned]
     build: ./backend/gateway
     environment:
       <<: *jwt
