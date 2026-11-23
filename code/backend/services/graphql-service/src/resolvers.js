@@ -1,66 +1,87 @@
 //
 // resolvers.js - answers each field of schema.graphql
 //
-// Prototype scope (Weekly Report 2):
-//   - myShelves, shelf, me: built from the monolith's reading history
-//   - Book fields: fetched from the Catalog, so one GraphQL query combines two services
-// Still need TO DO in Phase III: JWT (the user comes from the token instead of DEMO_USER_ID),
-// the shelf endpoints (so empty shelves appear too), mutations, DataLoader, depth limit.
+// Who is asking: context.user comes from the JWT (index.js). Every request about
+// shelves forwards the user's token to the monolith, which only returns that user's
+// own shelves (another user's shelf is 404 -> null / NOT_FOUND).
+//
+// Composition: shelves and entries come from the monolith, book details from the
+// Catalog through a per-request DataLoader (one batch per query instead of one call per book).
 //
 import { GraphQLError } from 'graphql';
-import { getHistory, getBook } from './restClient.js';
-
-// Until JWT is added, every request acts as the seeded demo user.
-const DEMO_USER_ID = process.env.DEMO_USER_ID || '1';
+import * as rest from './restClient.js';
 
 // REST uses wantToRead / reading / read; GraphQL enums are upper case.
 const STATUS_TO_ENUM = { wantToRead: 'WANT_TO_READ', reading: 'READING', read: 'READ' };
+const ENUM_TO_STATUS = Object.fromEntries(Object.entries(STATUS_TO_ENUM).map(([rest, gql]) => [gql, rest]));
 
-/**
- * Builds a user's shelves from the history endpoint by grouping its entries by shelf.
- * (Only shelves with at least one book appear until GET /api/users/{id}/shelves exists.)
- */
-async function loadShelves(userId) {
-  const history = await getHistory(userId);
-  if (!history) {
-    throw new GraphQLError(`No user with ID ${userId}`, { extensions: { code: 'NOT_FOUND' } });
+/** Throws UNAUTHENTICATED unless the request had a valid token. */
+function requireUser(context) {
+  if (!context.user) {
+    throw new GraphQLError(context.authError ?? 'Sign in first: send "Authorization: Bearer <token>"', {
+      extensions: { code: 'UNAUTHENTICATED' },
+    });
   }
-  const shelves = new Map();
-  for (const entry of history.entries) {
-    if (!shelves.has(entry.shelfId)) {
-      shelves.set(entry.shelfId, { id: String(entry.shelfId), name: entry.shelfName, entries: [] });
-    }
-    shelves.get(entry.shelfId).entries.push(entry);
-  }
-  return [...shelves.values()];
+  return context.user;
 }
 
-const notYetImplemented = () => {
-  throw new GraphQLError('Not implemented yet (planned for Phase III)', {
-    extensions: { code: 'NOT_IMPLEMENTED' },
-  });
-};
+/** A shelf from GET /api/shelves/{id}, or null if it does not exist / is not the user's. */
+async function loadShelf(context, id) {
+  try {
+    return await context.loaders.shelf.load(String(id));
+  } catch (err) {
+    if (err.extensions?.code === 'NOT_FOUND') return null;
+    throw err;
+  }
+}
+
+/** The REST body for add/update: only the fields that were given (null clears rating/notes). */
+function entryChanges(input) {
+  const body = {};
+  if (input.status !== undefined && input.status !== null) body.status = ENUM_TO_STATUS[input.status];
+  if (input.rating !== undefined) body.rating = input.rating;
+  if (input.notes !== undefined) body.notes = input.notes;
+  return body;
+}
 
 export const resolvers = {
   Query: {
-    me: () => ({ id: DEMO_USER_ID, username: 'reader1' }),
-    myShelves: () => loadShelves(DEMO_USER_ID),
-    shelf: async (_parent, { id }) =>
-      (await loadShelves(DEMO_USER_ID)).find((shelf) => shelf.id === id) ?? null,
-    book: (_parent, { workId }) => getBook(workId),
+    me: (_parent, _args, context) => {
+      requireUser(context);
+      return rest.getMe(context.auth);
+    },
+    myShelves: async (_parent, _args, context) => {
+      requireUser(context);
+      return (await rest.listShelves(context.auth)).shelves;
+    },
+    shelf: (_parent, { id }, context) => {
+      requireUser(context);
+      return loadShelf(context, id);
+    },
+    book: (_parent, { workId }, context) => context.loaders.book.load(workId),
   },
 
   User: {
-    shelves: (user) => loadShelves(user.id),
+    role: (user) => user.role.toUpperCase(),
+    shelves: async (_parent, _args, context) => (await rest.listShelves(context.auth)).shelves,
   },
 
   Shelf: {
-    entryCount: (shelf) => shelf.entries.length,
-    entries: (shelf, { status, minRating, first, after }) => {
-      let list = shelf.entries.map((entry) => ({ ...entry, shelf }));
+    id: (shelf) => String(shelf.id),
+    // The list endpoint has no entries; load the shelf's entries only when they are asked for.
+    entries: async (shelf, { status, minRating, first, after }, context) => {
+      const full = shelf.entries ? shelf : await loadShelf(context, shelf.id);
+      let list = (full?.entries ?? []).map((entry) => ({ ...entry, shelf: full }));
       if (status) list = list.filter((entry) => STATUS_TO_ENUM[entry.status] === status);
       if (minRating) list = list.filter((entry) => entry.rating !== null && entry.rating >= minRating);
-      if (after) list = list.slice(list.findIndex((entry) => String(entry.id) === after) + 1);
+      if (after) {
+        const index = list.findIndex((entry) => String(entry.id) === after);
+        if (index === -1) throw new GraphQLError(`No entry with id ${after} in this list`, { extensions: { code: 'BAD_USER_INPUT' } });
+        list = list.slice(index + 1);
+      }
+      if (first < 0 || first > 100) {
+        throw new GraphQLError('first must be between 0 and 100', { extensions: { code: 'BAD_USER_INPUT' } });
+      }
       return list.slice(0, first);
     },
   },
@@ -68,20 +89,45 @@ export const resolvers = {
   ShelfEntry: {
     id: (entry) => String(entry.id),
     status: (entry) => STATUS_TO_ENUM[entry.status],
-    // The second source: book details come from the Catalog, not from the history row.
-    book: async (entry) => {
-      const book = await getBook(entry.workId);
-      if (!book) {
-        throw new GraphQLError(`Book ${entry.workId} not found`, { extensions: { code: 'NOT_FOUND' } });
-      }
+    shelf: async (entry, _args, context) => entry.shelf ?? loadShelf(context, entry.shelfId),
+    // The second source: book details come from the Catalog, not from the monolith's row.
+    book: async (entry, _args, context) => {
+      const book = await context.loaders.book.load(entry.workId);
+      if (!book) throw new GraphQLError(`Book ${entry.workId} not found in the Catalog`, { extensions: { code: 'NOT_FOUND' } });
       return book;
     },
   },
 
   Mutation: {
-    createShelf: notYetImplemented,
-    addToShelf: notYetImplemented,
-    updateShelfEntry: notYetImplemented,
-    removeFromShelf: notYetImplemented,
+    createShelf: (_parent, { input }, context) => {
+      requireUser(context);
+      return rest.createShelf(context.auth, input.name);
+    },
+    renameShelf: (_parent, { id, name }, context) => {
+      requireUser(context);
+      return rest.renameShelf(context.auth, id, name);
+    },
+    deleteShelf: async (_parent, { id }, context) => {
+      requireUser(context);
+      await rest.deleteShelf(context.auth, id);
+      return true;
+    },
+    addToShelf: (_parent, { input }, context) => {
+      requireUser(context);
+      return rest.addToShelf(context.auth, input.shelfId, { workId: input.workId, ...entryChanges(input) });
+    },
+    updateShelfEntry: (_parent, { input }, context) => {
+      requireUser(context);
+      const changes = entryChanges(input);
+      if (Object.keys(changes).length === 0) {
+        throw new GraphQLError('Nothing to update: send status, rating and/or notes', { extensions: { code: 'BAD_USER_INPUT' } });
+      }
+      return rest.updateEntry(context.auth, input.shelfId, input.workId, changes);
+    },
+    removeFromShelf: async (_parent, { shelfId, workId }, context) => {
+      requireUser(context);
+      await rest.removeEntry(context.auth, shelfId, workId);
+      return true;
+    },
   },
 };
