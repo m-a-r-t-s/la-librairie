@@ -17,7 +17,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | Monolith (core backend) | [`code/backend/monolith/`](code/backend/monolith/) | Catalog, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
 | GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and Catalog | Running: JWT, shelf queries and mutations, DataLoader, depth limit |
 | AI service | [`code/backend/services/ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Skeleton: concierge works in mock mode |
-| API gateway | [`code/backend/gateway/`](code/backend/gateway/) | Path routing, JWT check, request metrics | Planned |
+| API gateway | [`code/backend/gateway/`](code/backend/gateway/) | Path routing, JWT check, request metrics | Running: routing, JWT check, request IDs, metrics reporting |
 | Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia) | Planned |
 | Recommendation service | [`code/backend/services/recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Planned |
 | Reading Stats service | [`code/backend/services/reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics | Planned |
