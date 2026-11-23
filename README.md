@@ -15,7 +15,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | Service | Folder | What it does | Status |
 |---|---|---|---|
 | Monolith (core backend) | [`code/backend/monolith/`](code/backend/monolith/) | Catalog, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
-| GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and Catalog | Prototype: `myShelves` working; runs in Compose |
+| GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and Catalog | Running: JWT, shelf queries and mutations, DataLoader, depth limit |
 | AI service | [`code/backend/services/ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Skeleton: concierge works in mock mode |
 | API gateway | [`code/backend/gateway/`](code/backend/gateway/) | Path routing, JWT check, request metrics | Planned |
 | Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia) | Planned |
@@ -245,6 +245,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
 
 With Docker Compose it starts automatically: open http://localhost:4000/graphql.
 Without Docker, from `code/` with the monolith running: `npm run dev -w backend/services/graphql-service`.
+Queries about shelves need a token: in GraphiQL, add `{ "Authorization": "Bearer <token>" }` in the **Headers** tab (get a token from `POST /api/auth/login`).
 
 ## External services and credentials
 
