@@ -124,9 +124,10 @@ to Metrics, and adds an `X-Request-Id` header. Services still check the token th
 | Path | Goes to | Token |
 |---|---|---|
 | `/api/auth/*` | monolith | no |
-| `/api/shelves/*`, `/api/users/*/history` | monolith | yes |
+| `/api/shelves/*`, `/api/users/*` | monolith | yes |
+| `/api-docs` | monolith (Swagger UI) | no |
 | `/api/books/*` | catalog-service (monolith until extracted) | no |
-| `/graphql` | graphql-service | yes |
+| `/graphql` | graphql-service | no: GraphQL checks it per field |
 | `/api/recommendations/*` | recommendation-service | yes |
 | `/api/ai/*` | ai-service | yes |
 | `/api/stats/*` | reading-stats-service | yes |
