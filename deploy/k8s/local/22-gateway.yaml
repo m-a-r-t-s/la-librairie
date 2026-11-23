@@ -1,7 +1,5 @@
 # API gateway: single entry point, routing, JWT check, metrics. Owner: Martha
 # Image: minikube image build -t la-librairie/gateway:dev code/backend/gateway
-# PLACEHOLDER until the gateway exists (target Dec 1): replicas is 0, so applying the folder
-# creates the Deployment and Service but starts no pods. When the image exists, set replicas: 2.
 # The frontend's NGINX forwards /api/ and /graphql here (http://gateway:3000).
 apiVersion: apps/v1
 kind: Deployment
@@ -12,7 +10,7 @@ metadata:
     app: gateway
     app.kubernetes.io/part-of: la-librairie
 spec:
-  replicas: 0                                   # -> 2 once the gateway image exists
+  replicas: 2
   selector:
     matchLabels:
       app: gateway
