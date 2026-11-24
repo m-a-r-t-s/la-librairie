@@ -317,8 +317,8 @@ Every shelf route needs a token and works on **the signed-in user's own shelves*
 
 `status` is `wantToRead`, `reading` or `read`; `rating` is 1–5 or `null`.
 
-**History will require a token** once GraphQL and the AI service forward the user's token
-(target: Dec 1). The `userId` in the path must then match the token (or the caller is an admin).
+✅ **History requires a token.** The `userId` in the path must match the token; admins can read
+anyone's. Another user's history returns 404, like a user that doesn't exist.
 
 ---
 
