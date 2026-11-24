@@ -15,6 +15,7 @@ const ROUTES = [
   { prefix: '/api/auth/',            service: 'monolith',               target: MONOLITH,                                                   auth: false },
   { prefix: '/api/shelves',          service: 'monolith',               target: MONOLITH,                                                   auth: true },
   { prefix: '/api/users/',           service: 'monolith',               target: MONOLITH,                                                   auth: true },
+  { prefix: '/api/admin/',           service: 'monolith',               target: MONOLITH,                                                   auth: true },
   { prefix: '/api-docs',             service: 'monolith',               target: MONOLITH,                                                   auth: false },
   { prefix: '/api/books',            service: 'catalog-service',        target: env('CATALOG_URL', MONOLITH),                               auth: false },
   // GraphQL checks the token itself, field by field (the book query is public, and GraphiQL must load)

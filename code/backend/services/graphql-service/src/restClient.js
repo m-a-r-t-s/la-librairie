@@ -91,3 +91,13 @@ export async function getBooks(workIds) {
   }
   return Promise.all(workIds.map((id) => getBook(id).catch((err) => err)));
 }
+
+// ---- Monolith admin routes (moderation). The token must have the admin role; the monolith checks it too.
+export function adminListShelves(auth, { search, first }) {
+  const query = new URLSearchParams({ limit: String(first) });
+  if (search) query.set('search', search);
+  return request(MONOLITH_URL, 'GET', `/api/admin/shelves?${query}`, { auth });
+}
+export const adminRenameShelf = (auth, id, name) =>
+  request(MONOLITH_URL, 'PATCH', `/api/admin/shelves/${enc(id)}`, { auth, body: { name } });
+export const adminDeleteShelf = (auth, id) => request(MONOLITH_URL, 'DELETE', `/api/admin/shelves/${enc(id)}`, { auth });

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "La LibrAIrie - GraphQL",
-    "description": "GraphQL service through the gateway: public book query, token and depth-limit errors, and every shelf query and mutation, including invalid input. Run the stack with docker compose (gateway on 8080), then: npx newman run tests/graphql.postman_collection.json\n\nreader1 / reader1-password is the local dev login from data/init/003_auth.sql (local only). The run creates its own shelf and deletes it at the end.",
+    "description": "GraphQL service through the gateway: public book query, token and depth-limit errors, and every shelf query and mutation, including invalid input, and admin moderation with role checks (FORBIDDEN for readers). Run the stack with docker compose (gateway on 8080), then: npx newman run tests/graphql.postman_collection.json\n\nreader1 / reader1-password and admin / admin-password are the local dev logins from data/init/003_auth.sql (local only). The run creates its own shelf and deletes it at the end.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -47,6 +47,49 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"login\": \"{{readerLogin}}\",\n  \"password\": \"{{readerPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Log in as admin (saves the admin token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with a token\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.token).to.be.a(\"string\"); });",
+                  "pm.collectionVariables.set(\"adminToken\", body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
@@ -836,6 +879,429 @@
           }
         }
       ]
+    },
+    {
+      "name": "Admin moderation (roles)",
+      "item": [
+        {
+          "name": "Reader creates a shelf to moderate",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"modName\", \"Moderation test \" + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.collectionVariables.set(\"modShelfId\", body.data.createShelf.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Create($input: CreateShelfInput!) {\n  createShelf(input: $input) { id name }\n}",
+                "variables": "{\n  \"input\": {\n    \"name\": \"{{modName}}\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reader lists all shelves (FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns FORBIDDEN\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"FORBIDDEN\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  allShelves { id name owner }\n}",
+                "variables": ""
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reader tries to moderate (FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns FORBIDDEN\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"FORBIDDEN\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Moderate($input: ModerateShelfInput!) {\n  moderateShelf(input: $input) { action }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{modShelfId}}\",\n    \"action\": \"DELETE\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin finds it among all shelves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"found, owned by reader1\", () => {",
+                  "  const s = body.data.allShelves.find((x) => x.id === pm.collectionVariables.get(\"modShelfId\"));",
+                  "  pm.expect(s.owner).to.eql(pm.collectionVariables.get(\"readerLogin\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query All($search: String) {\n  allShelves(search: $search) { id name owner entryCount }\n}",
+                "variables": "{\n  \"search\": \"{{modName}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin RENAME without newName (BAD_USER_INPUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns BAD_USER_INPUT\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"BAD_USER_INPUT\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Moderate($input: ModerateShelfInput!) {\n  moderateShelf(input: $input) { action }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{modShelfId}}\",\n    \"action\": \"RENAME\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin renames the reader's shelf",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"renamed, owner unchanged\", () => { const r = body.data.moderateShelf; pm.expect(r.action).to.eql(\"RENAME\"); pm.expect(r.shelf.name).to.eql(pm.collectionVariables.get(\"modName\") + \" (renamed by admin)\"); pm.expect(r.shelf.owner).to.eql(pm.collectionVariables.get(\"readerLogin\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Moderate($input: ModerateShelfInput!) {\n  moderateShelf(input: $input) {\n    action\n    shelfId\n    shelf { id name owner }\n  }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{modShelfId}}\",\n    \"action\": \"RENAME\",\n    \"newName\": \"{{modName}} (renamed by admin)\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reader sees the new name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"renamed by admin\", () => { pm.expect(body.data.shelf.name).to.eql(pm.collectionVariables.get(\"modName\") + \" (renamed by admin)\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Shelf($id: ID!) {\n  shelf(id: $id) { id name }\n}",
+                "variables": "{\n  \"id\": \"{{modShelfId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin deletes the reader's shelf",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"deleted\", () => { const r = body.data.moderateShelf; pm.expect(r.action).to.eql(\"DELETE\"); pm.expect(r.shelf).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Moderate($input: ModerateShelfInput!) {\n  moderateShelf(input: $input) { action shelfId shelf { id } }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{modShelfId}}\",\n    \"action\": \"DELETE\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reader's shelf is gone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"shelf is null\", () => { pm.expect(body.data.shelf).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Shelf($id: ID!) {\n  shelf(id: $id) { id }\n}",
+                "variables": "{\n  \"id\": \"{{modShelfId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -850,6 +1316,26 @@
     {
       "key": "readerPassword",
       "value": "reader1-password"
+    },
+    {
+      "key": "adminLogin",
+      "value": "admin"
+    },
+    {
+      "key": "adminPassword",
+      "value": "admin-password"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "modShelfId",
+      "value": ""
+    },
+    {
+      "key": "modName",
+      "value": ""
     },
     {
       "key": "token",
