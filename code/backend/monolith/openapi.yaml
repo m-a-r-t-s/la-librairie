@@ -584,6 +584,8 @@ paths:
         books and notes, and with excludeShelved=true it also gets every work ID on the
         user's shelves, so it never recommends a book the user already has.
       operationId: getUserHistory
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
         - name: status
@@ -697,8 +699,9 @@ paths:
                 invalidUserId:
                   summary: Malformed user ID
                   value: { error: userId must be a positive whole number }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
-          description: The user does not exist
+          description: The user does not exist, or it is another user's history (only admins can read anyone's)
           content:
             application/json:
               schema:
