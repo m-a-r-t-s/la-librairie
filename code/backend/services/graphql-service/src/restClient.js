@@ -11,7 +11,7 @@ import { GraphQLError } from 'graphql';
 
 const MONOLITH_URL = process.env.MONOLITH_URL || 'http://localhost:3000';
 const CATALOG_URL = process.env.CATALOG_URL || 'http://localhost:3000';
-const TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS) || 5000;
+const TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS) || 7000;
 
 // HTTP status -> GraphQL error code (docs/contracts.md, section 3)
 const CODES = { 400: 'BAD_USER_INPUT', 401: 'UNAUTHENTICATED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT' };
