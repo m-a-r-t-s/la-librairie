@@ -10,12 +10,12 @@ updating this file in a pull request that the affected owners approve.
 | 1 | [Names, ports and environment variables](#1-names-ports-and-environment-variables) | Everyone | ✅ (in `docker-compose.yml`) |
 | 2 | [Authentication (JWT)](#2-authentication-jwt) | Martha | ✅ |
 | 3 | [Errors](#3-errors) | Everyone | 📝 |
-| 4 | [Gateway routes](#4-gateway-routes) | Martha | 📝 |
-| 5 | [Catalog API](#5-catalog-api) | Faiz (extraction: Jacob) | 📝 |
-| 6 | [Recommendation, AI and Reading Stats APIs](#6-recommendation-ai-and-reading-stats-apis) | Jacob, Faiz | 📝 |
-| 7 | [Metrics](#7-metrics) | Faiz | 📝 |
+| 4 | [Gateway routes](#4-gateway-routes) | Martha | ✅ (built) |
+| 5 | [Catalog API](#5-catalog-api) | Faiz (extraction: Jacob) | ✅ |
+| 6 | [Recommendation, AI and Reading Stats APIs](#6-recommendation-ai-and-reading-stats-apis) | Jacob, Faiz | ✅ Stats · 📝 AI, Recommendation |
+| 7 | [Metrics](#7-metrics) | Faiz | ✅ |
 | 8 | [Shelves and history API](#8-shelves-and-history-api) | Martha | ✅ |
-| 9 | [Frontend shell](#9-frontend-shell) | Faiz | 📝 |
+| 9 | [Frontend shell](#9-frontend-shell) | Faiz | ✅ |
 
 ---
 
@@ -116,7 +116,7 @@ otherwise `INTERNAL_SERVER_ERROR`.
 
 ## 4. Gateway routes
 
-📝 **Proposed (Martha; frontend and owners confirm):** the browser talks **only to the gateway**
+✅ **Built (Martha).** The browser talks **only to the gateway**
 (through the frontend's NGINX: `/api/` and `/graphql` are forwarded to `http://gateway:3000`).
 The gateway checks the token, forwards the request **with its `Authorization` header**, reports it
 to Metrics, and adds an `X-Request-Id` header. Services still check the token themselves.
@@ -126,13 +126,16 @@ to Metrics, and adds an `X-Request-Id` header. Services still check the token th
 | `/api/auth/*` | monolith | no |
 | `/api/shelves/*`, `/api/users/*` | monolith | yes |
 | `/api-docs` | monolith (Swagger UI) | no |
-| `/api/books/*` | catalog-service (monolith until extracted) | no |
+| `/api/books`, `/api/books/*` | catalog-service (monolith until extracted) | no |
 | `/graphql` | graphql-service | no: GraphQL checks it per field |
 | `/api/recommendations/*` | recommendation-service | yes |
 | `/api/ai/*` | ai-service | yes |
 | `/api/stats/*` | reading-stats-service | yes |
-| `/api/metrics/*` | metrics-service | yes (`admin` for the dashboard?) |
+| `/api/metrics/*` | metrics-service | yes (dashboard reads: `admin` only) |
 | `/health` | the gateway itself | no |
+
+`/internal/*` is **never routed** by the gateway: those endpoints are called service to service
+by name (e.g. `http://metrics-service:3000/internal/...`), so users can't reach them.
 
 Services keep their own paths (the gateway does not rewrite them), so `GET /api/books/OL27448W`
 reaches the Catalog as `GET /api/books/OL27448W`.
@@ -141,7 +144,7 @@ reaches the Catalog as `GET /api/books/OL27448W`.
 
 ## 5. Catalog API
 
-📝 **Proposed (Faiz, Jacob):** keep the monolith's current endpoints and add one batch endpoint.
+✅ **Agreed (Faiz; extraction: Jacob):** keep the monolith's current endpoints and add one batch endpoint.
 
 | Endpoint | Status | Response |
 |---|---|---|
@@ -161,12 +164,22 @@ The batch endpoint lets GraphQL's DataLoader fetch every book on a page in **one
 }
 ```
 
-`coverId`, `coverUrl`, `firstPublishYear` and `pageCount` may be `null`. The Catalog is the only
+`coverId`, `coverUrl`, `firstPublishYear` and `pageCount` may be `null`.
+
+**Details only** (`GET /api/books/{workId}`, not search or batch) add two fields:
+`description` (may be `null`) and `authorSummary: { name, extract, wikipediaUrl }` (may be `null`). The Catalog is the only
 service that writes to the `books` table; work IDs and the column names stay as they are, since
 shelf entries reference them.
 
-**To confirm:** new fields from Google Books / Wikipedia (e.g. `description`, `wikipediaUrl`)?
-Timeouts and fallback order for the three external APIs?
+**External APIs: timeouts and fallbacks.** Everything fits inside the AI service's 8 s budget:
+
+| API | Timeout | Retry | If it fails |
+|---|---|---|---|
+| Open Library | 3 s | once, after 300 ms, only on 5xx or network errors | fall back to Google Books |
+| Google Books | 3 s | none | error (502/504) |
+| Wikipedia (author summary) | 2 s | once | `authorSummary: null` |
+
+Worst case about 6 s per book. Callers should allow at least 7 s (GraphQL does).
 
 ---
 
@@ -197,7 +210,11 @@ keeps the gateway's routing simple (`/api/users/*` is the monolith).
 
 | Endpoint | Purpose | Response |
 |---|---|---|
-| `GET /api/stats/me?year=2026` | My reading statistics | _Faiz_ |
+| `GET /api/stats/me?year=2026` | My reading statistics | `{ year, booksRead, pagesRead, averageRating, topSubjects: [{ subject, count }], monthly: [{ month, booksRead, pagesRead }] }` |
+| `GET /api/stats/me/reading-year?year=2026` | The saved My Reading Year (cache) | the saved result; 404 if none yet |
+| `PUT /api/stats/me/reading-year?year=2026` | Save My Reading Year (called by the AI service **with the user's token**) | the saved result |
+
+✅ **Agreed (Faiz).** My Reading Year reads `GET /api/stats/me`, not `/api/users/{id}/stats`.
 
 **For GraphQL:** which of these should the GraphQL schema expose? (Currently planned: shelves,
 entries, books; recommendations optional.)
@@ -206,17 +223,29 @@ entries, books; recommendations optional.)
 
 ## 7. Metrics
 
-📝 **Proposed (Faiz):** the gateway and the AI service report events **without waiting for an
-answer** (500 ms timeout, errors only logged), so Metrics being down never breaks a request.
+✅ **Agreed (Faiz).** Metrics keeps its data **in memory** (no database). Events are sent
+**without waiting for an answer** (500 ms timeout, errors only logged), so Metrics being down
+never breaks a request.
+
+**Ingestion is internal:** services post events to Metrics **by service name**. The gateway never
+routes `/internal/*`, so users can't post fake traffic.
 
 | Endpoint | Sent by | Body |
 |---|---|---|
-| `POST /api/metrics/requests` | gateway, after each response | `{ requestId, service, method, path, status, durationMs, timestamp }` |
-| `POST /api/metrics/ai` | ai-service, after each chain | `{ chain, model, mock, ok, durationMs, promptTokens, completionTokens, timestamp }` |
-| `GET /api/metrics/...` | frontend dashboard | _Faiz: what the charts need_ |
+| `POST /internal/metrics/requests` | gateway, after each response | `{ requestId, service, method, path, status, durationMs, timestamp }` |
+| `POST /internal/metrics/ai` | ai-service, after each chain | `{ chain, model, mock, ok, durationMs, promptTokens, completionTokens, timestamp }` |
+
+**Dashboard reads** (through the gateway, `admin` only):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/metrics/summary?window=15m` | Totals for the window |
+| `GET /api/metrics/timeseries?window=15m&bucket=10s` | Values per time bucket, for the real-time chart |
 
 `path` is the route pattern (e.g. `/api/shelves/:shelfId`), not the raw URL, so IDs don't
 create thousands of separate rows.
+
+**Open (Jacob):** is the AI usage chart admin-only too? It would read the same endpoints.
 
 ---
 
@@ -246,10 +275,10 @@ Every shelf route needs a token and works on **the signed-in user's own shelves*
 
 ## 9. Frontend shell
 
-📝 **Proposed (Faiz), to fill in:**
+✅ **Agreed (Faiz):**
 
-- **Pages and routes:** e.g. `/` (home), `/search`, `/shelves` (My Shelves, Martha), `/recommendations`, `/year`, `/stats`, `/dashboard`.
+- **Pages and routes:** `/` (home), `/login`, `/search`, `/shelves` (My Shelves, Martha), `/recommendations`, `/year`, `/stats`, `/dashboard` (`admin` only).
 - **API base:** relative URLs (`/api/...`, `/graphql`), so the same build works in Compose, Kubernetes and GCP.
-- **Token:** stored where? (suggestion: `sessionStorage`), and sent by one shared `fetch` helper that adds `Authorization` and sends the user to login on a 401.
-- **GraphQL client:** plain `fetch` POST to `/graphql`, or a library (Apollo / urql)?
-- **How a page plugs in:** one file under `src/pages/`, one line in the router.
+- **Token:** `sessionStorage`, key `token` (Faiz to confirm the key name). One shared `apiFetch` helper adds `Authorization` and sends the user to `/login` on a 401. The user's role comes from `GET /api/auth/me`.
+- **GraphQL client:** plain `fetch` POST to `/graphql` (no Apollo), through `src/lib/graphql.js`. GraphQL reports an expired login as HTTP 200 with the code `UNAUTHENTICATED`, not 401, so that helper handles the redirect itself.
+- **How a page plugs in:** its file under `src/pages/` (plus its CSS, if any), and one line in the router.

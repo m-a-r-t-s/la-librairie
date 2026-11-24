@@ -22,7 +22,7 @@ function reportRequest({ requestId, service, method, path, status, durationMs })
   const body = JSON.stringify({
     requestId, service, method, path: routePattern(path), status, durationMs, timestamp: new Date().toISOString(),
   });
-  fetch(`${METRICS_URL}/api/metrics/requests`, {
+  fetch(`${METRICS_URL}/internal/metrics/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
