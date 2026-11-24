@@ -1,0 +1,143 @@
+/* La LibrAIrie - My Shelves page styles (owner: Martha)
+   Every class starts with "ms-" so nothing leaks into other pages.
+   The colours are variables: the app shell can override them on .ms-page to match its theme. */
+
+.ms-page {
+  --ms-text: #1f2330;
+  --ms-muted: #5f6678;
+  --ms-bg-card: #ffffff;
+  --ms-bg-soft: #f4f2ee;
+  --ms-border: #dedad2;
+  --ms-accent: #8a3b2e;        /* deep book-spine red */
+  --ms-accent-soft: #f6e7e3;
+  --ms-star: #d9a21b;
+  --ms-ok: #2f6b4f;
+  --ms-ok-soft: #e4f1ea;
+  --ms-danger: #a3282b;
+  --ms-danger-soft: #fbe6e6;
+  --ms-radius: 10px;
+
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  color: var(--ms-text);
+  font-family: inherit;
+  box-sizing: border-box;
+}
+.ms-page *, .ms-page *::before, .ms-page *::after { box-sizing: inherit; }
+
+.ms-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.ms-title { margin: 0; font-size: 1.9rem; }
+.ms-muted { color: var(--ms-muted); }
+
+/* Forms and buttons */
+.ms-inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ms-input, .ms-select {
+  font: inherit; color: var(--ms-text); background: var(--ms-bg-card);
+  border: 1px solid var(--ms-border); border-radius: 8px; padding: 8px 10px; min-width: 0;
+}
+.ms-input:focus, .ms-select:focus, .ms-button:focus-visible, .ms-chip:focus-visible,
+.ms-shelf-tab:focus-visible, .ms-star:focus-visible, .ms-icon-button:focus-visible {
+  outline: 2px solid var(--ms-accent); outline-offset: 2px;
+}
+.ms-input--title { font-size: 1.25rem; font-weight: 600; flex: 1 1 220px; }
+.ms-button {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 8px 14px;
+  border: 1px solid var(--ms-border); background: var(--ms-bg-card); color: var(--ms-text);
+}
+.ms-button:hover:not(:disabled) { background: var(--ms-bg-soft); }
+.ms-button:disabled { opacity: 0.55; cursor: default; }
+.ms-button--primary { background: var(--ms-accent); border-color: var(--ms-accent); color: #fff; }
+.ms-button--primary:hover:not(:disabled) { background: #73301f; }
+.ms-button--danger { color: var(--ms-danger); }
+.ms-button--danger:hover:not(:disabled) { background: var(--ms-danger-soft); }
+.ms-link { font: inherit; background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-weight: 600; }
+
+/* Messages */
+.ms-notice {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-radius: var(--ms-radius); padding: 10px 14px; margin-bottom: 16px;
+}
+.ms-notice--ok { background: var(--ms-ok-soft); color: var(--ms-ok); }
+.ms-notice--error { background: var(--ms-danger-soft); color: var(--ms-danger); }
+.ms-notice-close { background: none; border: none; font-size: 1.3rem; line-height: 1; cursor: pointer; color: inherit; }
+
+/* Layout: shelf list on the left, the open shelf on the right */
+.ms-layout { display: grid; grid-template-columns: 230px 1fr; gap: 24px; align-items: start; }
+@media (max-width: 760px) { .ms-layout { grid-template-columns: 1fr; } }
+
+.ms-shelf-list { display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 760px) { .ms-shelf-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; } }
+.ms-shelf-tab {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font: inherit; text-align: left; cursor: pointer; color: var(--ms-text);
+  background: none; border: 1px solid transparent; border-radius: 8px; padding: 9px 12px;
+  border-left: 4px solid transparent; white-space: nowrap;
+}
+.ms-shelf-tab:hover { background: var(--ms-bg-soft); }
+.ms-shelf-tab.is-active { background: var(--ms-accent-soft); border-left-color: var(--ms-accent); font-weight: 600; }
+.ms-shelf-name { overflow: hidden; text-overflow: ellipsis; }
+.ms-count { font-size: 0.8rem; color: var(--ms-muted); background: var(--ms-bg-card); border: 1px solid var(--ms-border); border-radius: 999px; padding: 1px 8px; }
+
+/* The open shelf */
+.ms-shelf { min-width: 0; }
+.ms-shelf-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.ms-shelf-title { margin: 0; font-size: 1.4rem; }
+.ms-actions { display: flex; gap: 8px; }
+
+.ms-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.ms-chip {
+  font: inherit; font-size: 0.9rem; cursor: pointer; color: var(--ms-text);
+  background: var(--ms-bg-card); border: 1px solid var(--ms-border); border-radius: 999px; padding: 5px 12px;
+}
+.ms-chip.is-active { background: var(--ms-text); border-color: var(--ms-text); color: #fff; }
+.ms-chip-count { opacity: 0.7; margin-left: 2px; }
+
+.ms-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ms-entry {
+  display: flex; gap: 16px; padding: 14px;
+  background: var(--ms-bg-card); border: 1px solid var(--ms-border); border-radius: var(--ms-radius);
+}
+.ms-cover { width: 64px; height: 96px; object-fit: cover; border-radius: 4px; flex-shrink: 0; background: var(--ms-bg-soft); }
+.ms-cover--blank {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.6rem; font-weight: 700; color: var(--ms-accent); background: var(--ms-accent-soft);
+}
+.ms-entry-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ms-entry-top { display: flex; justify-content: space-between; gap: 10px; }
+.ms-book-title { margin: 0; font-size: 1.05rem; }
+.ms-book-meta { margin: 2px 0 0; font-size: 0.9rem; }
+.ms-icon-button {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  font-size: 1.2rem; line-height: 1; color: var(--ms-muted); background: none; border: 1px solid transparent;
+}
+.ms-icon-button:hover:not(:disabled) { color: var(--ms-danger); background: var(--ms-danger-soft); }
+
+.ms-entry-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.ms-status--want_to_read { border-left: 4px solid #6c7a96; }
+.ms-status--reading { border-left: 4px solid var(--ms-star); }
+.ms-status--read { border-left: 4px solid var(--ms-ok); }
+
+.ms-stars { display: flex; gap: 2px; }
+.ms-star {
+  background: none; border: none; cursor: pointer; padding: 2px; font-size: 1.3rem; line-height: 1;
+  color: var(--ms-border);
+}
+.ms-star.is-on { color: var(--ms-star); }
+.ms-star:hover:not(:disabled) { transform: scale(1.12); }
+.ms-star:disabled { cursor: default; }
+
+.ms-notes { display: block; }
+.ms-textarea { width: 100%; resize: vertical; font-size: 0.92rem; }
+
+.ms-none { padding: 8px 0 4px; }
+.ms-add { margin-top: 22px; padding-top: 16px; border-top: 1px dashed var(--ms-border); }
+.ms-add-label { display: block; font-size: 0.9rem; font-weight: 600; color: var(--ms-muted); margin-bottom: 6px; }
+
+.ms-empty { text-align: center; padding: 48px 16px; border: 1px dashed var(--ms-border); border-radius: var(--ms-radius); }
+.ms-empty-title { font-size: 1.15rem; font-weight: 600; margin: 0 0 6px; }
+
+.ms-visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
