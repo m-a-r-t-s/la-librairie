@@ -1,0 +1,871 @@
+{
+  "info": {
+    "name": "La LibrAIrie - GraphQL",
+    "description": "GraphQL service through the gateway: public book query, token and depth-limit errors, and every shelf query and mutation, including invalid input. Run the stack with docker compose (gateway on 8080), then: npx newman run tests/graphql.postman_collection.json\n\nreader1 / reader1-password is the local dev login from data/init/003_auth.sql (local only). The run creates its own shelf and deletes it at the end.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Setup",
+      "item": [
+        {
+          "name": "Log in as reader1 (saves the token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with a token\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.token).to.be.a(\"string\"); });",
+                  "pm.collectionVariables.set(\"token\", body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{readerLogin}}\",\n  \"password\": \"{{readerPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public: books (no token)",
+      "item": [
+        {
+          "name": "Book details (no token needed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"returns the book\", () => { pm.expect(body.data.book.workId).to.eql(\"OL27448W\"); pm.expect(body.data.book.title).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Book($workId: ID!) {\n  book(workId: $workId) { workId title authors firstPublishYear }\n}",
+                "variables": "{\n  \"workId\": \"OL27448W\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unknown book is null",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"book is null\", () => { pm.expect(body.data.book).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Book($workId: ID!) {\n  book(workId: $workId) { workId title }\n}",
+                "variables": "{\n  \"workId\": \"OL999999999W\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Errors: token and depth",
+      "item": [
+        {
+          "name": "My shelves without a token (UNAUTHENTICATED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns UNAUTHENTICATED\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"UNAUTHENTICATED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  myShelves { id name }\n}",
+                "variables": ""
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Query too deep (DEPTH_LIMIT_EXCEEDED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns DEPTH_LIMIT_EXCEEDED\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"DEPTH_LIMIT_EXCEEDED\"); });",
+                  "pm.test(\"no data was loaded\", () => { pm.expect(body.data).to.eql(undefined); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query TooDeep {\n  myShelves {\n    entries {\n      shelf {\n        entries {\n          shelf {\n            entries {\n              shelf { id }\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+                "variables": ""
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Shelves (signed in)",
+      "item": [
+        {
+          "name": "Me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"is reader1\", () => { pm.expect(body.data.me.username).to.eql(pm.collectionVariables.get(\"readerLogin\")); pm.expect(body.data.me.role).to.eql(\"USER\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  me { username role }\n}",
+                "variables": ""
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create a shelf (saves its id)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"shelfName\", \"Postman shelf \" + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"created, empty\", () => { pm.expect(body.data.createShelf.name).to.eql(pm.collectionVariables.get(\"shelfName\")); pm.expect(body.data.createShelf.entryCount).to.eql(0); });",
+                  "pm.collectionVariables.set(\"shelfId\", body.data.createShelf.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Create($input: CreateShelfInput!) {\n  createShelf(input: $input) { id name entryCount }\n}",
+                "variables": "{\n  \"input\": {\n    \"name\": \"{{shelfName}}\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Same name again (CONFLICT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns CONFLICT\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"CONFLICT\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Create($input: CreateShelfInput!) {\n  createShelf(input: $input) { id }\n}",
+                "variables": "{\n  \"input\": {\n    \"name\": \"{{shelfName}}\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add a book",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"added as READING with its book details\", () => { pm.expect(body.data.addToShelf.status).to.eql(\"READING\"); pm.expect(body.data.addToShelf.book.title).to.be.a(\"string\"); });",
+                  "// Open Library sometimes merges works, and the Catalog stores the current ID",
+                  "// (e.g. OL893415W -> OL893414W), so the next steps use the ID the server returned.",
+                  "pm.collectionVariables.set(\"workId\", body.data.addToShelf.book.workId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Add($input: AddToShelfInput!) {\n  addToShelf(input: $input) { status rating book { workId title } }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{shelfId}}\",\n    \"workId\": \"OL893415W\",\n    \"status\": \"READING\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Same book again (CONFLICT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns CONFLICT\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"CONFLICT\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Add($input: AddToShelfInput!) {\n  addToShelf(input: $input) { id }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{shelfId}}\",\n    \"workId\": \"{{workId}}\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Rate, note and finish it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"saved\", () => { const e = body.data.updateShelfEntry; pm.expect(e.status).to.eql(\"READ\"); pm.expect(e.rating).to.eql(4); pm.expect(e.notes).to.eql(\"Added by Postman\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Update($input: UpdateShelfEntryInput!) {\n  updateShelfEntry(input: $input) { status rating notes }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{shelfId}}\",\n    \"workId\": \"{{workId}}\",\n    \"status\": \"READ\",\n    \"rating\": 4,\n    \"notes\": \"Added by Postman\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Rating out of range (BAD_USER_INPUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns BAD_USER_INPUT\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"BAD_USER_INPUT\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Update($input: UpdateShelfEntryInput!) {\n  updateShelfEntry(input: $input) { rating }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{shelfId}}\",\n    \"workId\": \"{{workId}}\",\n    \"rating\": 9\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Nothing to update (BAD_USER_INPUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"returns BAD_USER_INPUT\", () => { pm.expect(body.errors[0].extensions.code).to.eql(\"BAD_USER_INPUT\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Update($input: UpdateShelfEntryInput!) {\n  updateShelfEntry(input: $input) { id }\n}",
+                "variables": "{\n  \"input\": {\n    \"shelfId\": \"{{shelfId}}\",\n    \"workId\": \"{{workId}}\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "My Shelves page: everything in one request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"the new shelf is there with its book\", () => {",
+                  "  const s = body.data.myShelves.find((x) => x.id === pm.collectionVariables.get(\"shelfId\"));",
+                  "  pm.expect(s.entryCount).to.eql(1);",
+                  "  pm.expect(s.entries[0].book.workId).to.eql(pm.collectionVariables.get(\"workId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query MyShelvesPage {\n  myShelves {\n    id\n    name\n    entryCount\n    entries(first: 100) {\n      status\n      rating\n      notes\n      book { workId title authors coverUrl firstPublishYear }\n    }\n  }\n}",
+                "variables": ""
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Someone else's or missing shelf is null",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"shelf is null\", () => { pm.expect(body.data.shelf).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Shelf($id: ID!) {\n  shelf(id: $id) { id name }\n}",
+                "variables": "{\n  \"id\": \"999999\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Rename the shelf",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"renamed\", () => { pm.expect(body.data.renameShelf.name).to.eql(pm.collectionVariables.get(\"shelfName\") + \" (renamed)\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Rename($id: ID!, $name: String!) {\n  renameShelf(id: $id, name: $name) { id name }\n}",
+                "variables": "{\n  \"id\": \"{{shelfId}}\",\n  \"name\": \"{{shelfName}} (renamed)\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove the book",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"removed\", () => { pm.expect(body.data.removeFromShelf).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Remove($shelfId: ID!, $workId: ID!) {\n  removeFromShelf(shelfId: $shelfId, workId: $workId)\n}",
+                "variables": "{\n  \"shelfId\": \"{{shelfId}}\",\n  \"workId\": \"{{workId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete the shelf",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"deleted\", () => { pm.expect(body.data.deleteShelf).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Delete($id: ID!) {\n  deleteShelf(id: $id)\n}",
+                "variables": "{\n  \"id\": \"{{shelfId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Deleted shelf is null",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with no errors\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.errors).to.eql(undefined); });",
+                  "pm.test(\"shelf is null\", () => { pm.expect(body.data.shelf).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Shelf($id: ID!) {\n  shelf(id: $id) { id }\n}",
+                "variables": "{\n  \"id\": \"{{shelfId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/graphql",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "readerLogin",
+      "value": "reader1"
+    },
+    {
+      "key": "readerPassword",
+      "value": "reader1-password"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "shelfId",
+      "value": ""
+    },
+    {
+      "key": "shelfName",
+      "value": ""
+    },
+    {
+      "key": "workId",
+      "value": ""
+    }
+  ]
+}

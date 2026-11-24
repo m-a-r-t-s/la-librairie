@@ -39,3 +39,7 @@ to `localhost` ports, see `docker-compose.yml`).
 `PORT` (3000 in containers), `JWT_SECRET`, `MONOLITH_URL`, `CATALOG_URL`, `GRAPHQL_URL`, `RECOMMENDATION_URL`,
 `AI_URL`, `READING_STATS_URL`, `METRICS_URL`, optional `UPSTREAM_TIMEOUT_MS` (15000) and `METRICS_ENABLED` (`false` to turn reporting off).
 Until the Metrics service exists, reports fail quietly (one log line a minute); requests are not affected.
+
+## Testing
+
+Both Postman collections in `tests/` go through the gateway on port 8080, so they also test its routing and JWT check.
