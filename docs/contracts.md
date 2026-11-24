@@ -185,26 +185,68 @@ Worst case about 6 s per book. Callers should allow at least 7 s (GraphQL does).
 
 ## 6. Recommendation, AI and Reading Stats APIs
 
-📝 **Proposed, owners to fill in.** Suggested rule: **the user comes from the token**, so paths
-have no `userId` (`/mine`-style), and a user can never ask for someone else's data.
+**The user comes from the token**, so paths have no `userId`, and a user can never ask for
+someone else's data.
 
 ### AI service (Jacob)
 
+📝 **Proposed (Jacob), for review.** Both endpoints need a token. The AI service takes the user
+from the token's `sub` and forwards the user's `Authorization` header to every service it calls.
+
 | Endpoint | Purpose | Response |
 |---|---|---|
-| `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain) | _Jacob: structured output_ |
-| `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain) | _Jacob: structured output_ |
+| `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain). `request`: 1–500 characters | **201** when picks were saved: `{ followUpQuestion: null, picks: [{ recommendationId, workId, explanation, book: Book }], toolsUsed, mode }`. **200** when nothing was saved: `{ followUpQuestion, picks: [], message?, toolsUsed, mode }` (request too vague, or no new matches) |
+| `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain). `year`: 2000 to the current year | **200** `{ year, stats: { booksRead, pagesRead, averageRating }, headline, topSubjects, favoriteBook: { workId, title, why }, highlights, suggestionForNextYear, mode, cached }` |
 
-Today the concierge is at `POST /api/users/{userId}/recommendations`. Moving it under `/api/ai/`
-keeps the gateway's routing simple (`/api/users/*` is the monolith).
+This replaces `POST /api/users/{userId}/recommendations` from Weekly Report 2: the user now comes
+from the token, and `/api/ai/*` keeps the gateway's routing simple (`/api/users/*` is the monolith).
+
+- **What the LLM writes** is only the text and choices (`followUpQuestion`, each pick's `workId`
+  and `explanation`; Reading Year's `headline`, `topSubjects`, `favoriteBook.workId` and `why`,
+  `highlights`, `suggestionForNextYear`). It is checked with a Zod schema, with one retry.
+  **Our code adds** `recommendationId`, `book`, `toolsUsed`, `stats`, `favoriteBook.title`,
+  `mode` and `cached`, and drops any `workId` that it did not verify.
+- **`mode`** is `"live"` (the LLM answered), `"mock"` (`AI_MOCK=true` or no key) or `"fallback"`
+  (the LLM provider was down, slow or rate-limited (429), so the mock client answered instead;
+  every other step still ran for real).
+- **Concierge chain:** history (monolith, `excludeShelved=true`) → tool loop (`searchBooks`,
+  `getBookDetails`, `getReadingHistory`; at most 5 calls) → verify candidates (Catalog) → rank →
+  save as `proposed` (`POST /internal/recommendations`) → response.
+- **Reading Year chain:** `GET /api/stats/me/reading-year` first; if a saved result exists and its
+  `stats` still match `GET /api/stats/me`, return it with `cached: true` and **no LLM call**.
+  Otherwise history (monolith, `status=read`) + stats → one LLM call → validate (the favorite book
+  must be one of the user's read books) → `PUT /api/stats/me/reading-year` → response.
+- **Errors:** 400 invalid body; 401 no or invalid token; 502 the LLM's output was still invalid
+  after one retry, or a service answered unexpectedly; 503 a service it needs is down, or the
+  whole request took over 30 s. Nothing is saved on an error.
+- **Metrics:** after each chain, one `POST /internal/metrics/ai` event (section 7).
 
 ### Recommendation service (Jacob)
 
+📝 **Proposed (Jacob), for review.** Uses the existing `recommendations` table. Every endpoint
+needs a token and works on **the signed-in user's own** recommendations (404 for anyone else's).
+
+**Recommendation:**
+
+```json
+{
+  "id": 7, "workId": "OL8400950W", "book": { "workId": "OL8400950W", "title": "The Blade Itself", "...": "Book fields" },
+  "request": "Something like The Lord of the Rings but shorter",
+  "explanation": "Shares the \"Fantasy\" subject with The Lord of the Rings, which you rated 5/5.",
+  "status": "proposed", "createdAt": "2026-11-23T19:05:00.000Z"
+}
+```
+
+`book` comes from the Catalog's batch endpoint (`GET /api/books?ids=`), one call per list.
+
 | Endpoint | Purpose | Response |
 |---|---|---|
-| `GET /api/recommendations` | My recommendations (`?status=proposed`) | _Jacob_ |
-| `POST /api/recommendations/{id}/accept` `{ shelfId }` | Accept: adds the book to my shelf via the monolith, with my token | _Jacob_ |
-| `POST /api/recommendations/{id}/reject` | Reject | _Jacob_ |
+| `GET /api/recommendations?status=proposed` | My recommendations, newest first. `status` is optional: `proposed`, `accepted` or `rejected` | **200** `{ recommendations: [Recommendation] }` |
+| `PATCH /api/recommendations/{id}` `{ "status": "accepted", "shelfId": 3 }` or `{ "status": "rejected" }` | Accept: adds the book to my shelf through the monolith (`POST /api/shelves/{shelfId}/books`, with my token, status `wantToRead`). Reject: only records the decision | **200** the updated Recommendation. **400** bad body; **404** not mine; **409** already accepted or rejected. If the monolith refuses the add (shelf not mine: 404; book already on that shelf: 409), that error is returned and the recommendation stays `proposed`, so I can choose another shelf |
+| `POST /internal/recommendations` `{ request, picks: [{ workId, explanation }] }` | **Internal, ai-service only** (never routed by the gateway). Saves verified picks as `proposed`, for the user in the forwarded token | **201** `{ recommendations: [Recommendation] }` |
+
+This replaces the earlier `POST /api/recommendations/{id}/accept` and `/reject` proposal: `PATCH`
+updates the recommendation's status, as documented in Weekly Report 2.
 
 ### Reading Stats service (Faiz)
 
@@ -218,6 +260,8 @@ keeps the gateway's routing simple (`/api/users/*` is the monolith).
 
 **For GraphQL:** which of these should the GraphQL schema expose? (Currently planned: shelves,
 entries, books; recommendations optional.)
+**Jacob:** recommendations don't need to be in GraphQL. The AI Recommendations page uses these
+REST endpoints directly.
 
 ---
 
@@ -245,7 +289,8 @@ routes `/internal/*`, so users can't post fake traffic.
 `path` is the route pattern (e.g. `/api/shelves/:shelfId`), not the raw URL, so IDs don't
 create thousands of separate rows.
 
-**Open (Jacob):** is the AI usage chart admin-only too? It would read the same endpoints.
+**Agreed (Jacob):** yes, the AI usage chart is admin-only too. It is part of the dashboard and reads
+the same endpoints.
 
 ---
 
