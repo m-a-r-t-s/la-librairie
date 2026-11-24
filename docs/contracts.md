@@ -125,6 +125,7 @@ to Metrics, and adds an `X-Request-Id` header. Services still check the token th
 |---|---|---|
 | `/api/auth/*` | monolith | no |
 | `/api/shelves/*`, `/api/users/*` | monolith | yes |
+| `/api/admin/*` | monolith | yes (`admin` only) |
 | `/api-docs` | monolith (Swagger UI) | no |
 | `/api/books`, `/api/books/*` | catalog-service (monolith until extracted) | no |
 | `/graphql` | graphql-service | no: GraphQL checks it per field |
@@ -310,6 +311,9 @@ Every shelf route needs a token and works on **the signed-in user's own shelves*
 | `PATCH /api/shelves/{shelfId}/books/{workId}` `{ status?, rating?, notes? }` | Update (`null` clears rating/notes) |
 | `DELETE /api/shelves/{shelfId}/books/{workId}` | Remove a book |
 | `GET /api/users/{userId}/history?status=&minRating=&subject=&excludeShelved=` | Reading history across shelves |
+| `GET /api/admin/shelves?search=&limit=` | **Admin:** every user's shelves with their owners |
+| `PATCH /api/admin/shelves/{shelfId}` `{ name }` | **Admin:** rename any user's shelf (logged) |
+| `DELETE /api/admin/shelves/{shelfId}` | **Admin:** delete any user's shelf (logged) |
 
 `status` is `wantToRead`, `reading` or `read`; `rating` is 1–5 or `null`.
 

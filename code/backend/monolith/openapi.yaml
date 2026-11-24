@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
   title: La LibrAIrie API
-  version: 0.1.0
+  version: 0.3.0
   description: >
-    Backend API for La LibrAIrie, a book discovery and reading-tracking app.
-    The Catalog module wraps Open Library (normalized results, cached in PostgreSQL);
-    the Bookshelf and History modules manage users' shelves and reading history.
-    Preliminary specification for Phase II: covers the main endpoints only.
+    The monolith handles JWT authentication, users' shelves and reading history, and
+    admin moderation. Book search and details (the Catalog module, wrapping Open Library
+    with a PostgreSQL cache) are served here until the Catalog service is extracted.
+    Phase III specification.
 servers:
   - url: http://localhost:3000
     description: Local development (Docker Compose)
@@ -24,6 +24,8 @@ tags:
     description: Shelves and the books on them
   - name: History
     description: A user's reading history across all shelves
+  - name: Admin
+    description: Moderation of any user's shelves (admin role only)
 
 paths:
   /api/health:
@@ -47,7 +49,7 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   # ---------------------------------------------------------------
-  # Catalog (owner: Martha)
+  # Auth (owner: Martha)
   # ---------------------------------------------------------------
   /api/auth/register:
     post:
@@ -131,6 +133,10 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+
+  # ------------------------------------------------------------------------------------------------
+  # Catalog (owner: Faiz; served by the monolith until the Catalog service is extracted)
+  # ------------------------------------------------------------------------------------------------
 
   /api/books/search:
     get:
@@ -241,7 +247,7 @@ paths:
           $ref: '#/components/responses/UpstreamUnavailable'
 
   # ---------------------------------------------------------------
-  # Bookshelf (owner: Jacob)
+  # # Bookshelf (owner: Martha)
   # ---------------------------------------------------------------
   /api/shelves:
     get:
@@ -563,7 +569,7 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 
   # ---------------------------------------------------------------
-  # History (owner: Faiz)
+  # History (owner: Martha)
   # ---------------------------------------------------------------
   /api/users/{userId}/history:
     get:
@@ -701,6 +707,107 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  # ---------------------------------------------------------------
+  # Admin moderation (owner: Martha)
+  # ---------------------------------------------------------------
+  /api/admin/shelves:
+    get:
+      tags: [Admin]
+      summary: List every user's shelves (moderation)
+      description: Newest first. Optionally only shelves whose name or owner's username contains `search`. Admins only.
+      operationId: adminListShelves
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Text to look for in the shelf name or the owner's username (case-insensitive)
+          schema: { type: string, maxLength: 100 }
+          example: club
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of shelves to return
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: The matching shelves with their owners
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shelves:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminShelf' }
+                required: [shelves]
+              example:
+                shelves:
+                  - { id: 3, name: Book Club, owner: reader1, ownerId: 1, entryCount: 0, createdAt: '2026-11-23T19:05:00.000Z' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/admin/shelves/{shelfId}:
+    parameters:
+      - $ref: '#/components/parameters/ShelfId'
+    patch:
+      tags: [Admin]
+      summary: Rename any user's shelf (moderation)
+      description: The owner stays the same. The action is logged with the admin's username. Admins only.
+      operationId: adminRenameShelf
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShelfInput' }
+            example: { name: Reading Group }
+      responses:
+        '200':
+          description: The renamed shelf
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminShelf' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: No shelf with this ID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: No shelf found with ID 999 }
+        '409':
+          description: The owner already has a shelf with this name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: 'The owner already has a shelf named "Favorites"' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Admin]
+      summary: Delete any user's shelf (moderation)
+      description: The shelf's entries are deleted with it. The action is logged with the admin's username. Admins only.
+      operationId: adminDeleteShelf
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The shelf was deleted
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: No shelf with this ID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: No shelf found with ID 999 }
+        '500': { $ref: '#/components/responses/InternalError' }
+
 components:
   parameters:
     WorkId:
@@ -786,6 +893,18 @@ components:
         name: { type: string, minLength: 1, maxLength: 100, description: 'Trimmed; unique among the user''s shelves' }
       required: [name]
       additionalProperties: false
+
+    AdminShelf:
+      type: object
+      description: Any user's shelf, as an admin sees it
+      properties:
+        id: { type: integer }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        owner: { type: string, description: Username of the shelf's owner }
+        ownerId: { type: integer }
+        entryCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, owner, ownerId, entryCount, createdAt]
 
     ShelfWithEntries:
       allOf:

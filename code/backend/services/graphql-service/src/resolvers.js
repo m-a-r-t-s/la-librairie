@@ -8,6 +8,9 @@
 // Composition: shelves and entries come from the monolith, book details from the
 // Catalog through a per-request DataLoader (one batch per query instead of one call per book).
 //
+// Roles: every mutation names the roles that may run it (requireRole). Shelf mutations need
+// USER or ADMIN; moderation (allShelves, moderateShelf) needs ADMIN. The monolith checks again.
+//
 import { GraphQLError } from 'graphql';
 import * as rest from './restClient.js';
 
@@ -24,6 +27,20 @@ function requireUser(context) {
   }
   return context.user;
 }
+
+/** Throws FORBIDDEN unless the signed-in user has one of the given roles ('user', 'admin'). */
+function requireRole(context, ...roles) {
+  const user = requireUser(context);
+  if (!roles.includes(user.role)) {
+    throw new GraphQLError(`This needs the ${roles.map((r) => r.toUpperCase()).join(' or ')} role`, {
+      extensions: { code: 'FORBIDDEN' },
+    });
+  }
+  return user;
+}
+
+/** Roles that may change their own shelves. */
+const SHELF_WRITERS = ['user', 'admin'];
 
 /** A shelf from GET /api/shelves/{id}, or null if it does not exist / is not the user's. */
 async function loadShelf(context, id) {
@@ -59,6 +76,13 @@ export const resolvers = {
       return loadShelf(context, id);
     },
     book: (_parent, { workId }, context) => context.loaders.book.load(workId),
+    allShelves: async (_parent, { search, first }, context) => {
+      requireRole(context, 'admin');
+      if (first < 1 || first > 100) {
+        throw new GraphQLError('first must be between 1 and 100', { extensions: { code: 'BAD_USER_INPUT' } });
+      }
+      return (await rest.adminListShelves(context.auth, { search, first })).shelves;
+    },
   },
 
   User: {
@@ -86,6 +110,10 @@ export const resolvers = {
     },
   },
 
+  AdminShelf: {
+    id: (shelf) => String(shelf.id),
+  },
+
   ShelfEntry: {
     id: (entry) => String(entry.id),
     status: (entry) => STATUS_TO_ENUM[entry.status],
@@ -100,24 +128,24 @@ export const resolvers = {
 
   Mutation: {
     createShelf: (_parent, { input }, context) => {
-      requireUser(context);
+      requireRole(context, ...SHELF_WRITERS);
       return rest.createShelf(context.auth, input.name);
     },
     renameShelf: (_parent, { id, name }, context) => {
-      requireUser(context);
+      requireRole(context, ...SHELF_WRITERS);
       return rest.renameShelf(context.auth, id, name);
     },
     deleteShelf: async (_parent, { id }, context) => {
-      requireUser(context);
+      requireRole(context, ...SHELF_WRITERS);
       await rest.deleteShelf(context.auth, id);
       return true;
     },
     addToShelf: (_parent, { input }, context) => {
-      requireUser(context);
+      requireRole(context, ...SHELF_WRITERS);
       return rest.addToShelf(context.auth, input.shelfId, { workId: input.workId, ...entryChanges(input) });
     },
     updateShelfEntry: (_parent, { input }, context) => {
-      requireUser(context);
+      requireRole(context, ...SHELF_WRITERS);
       const changes = entryChanges(input);
       if (Object.keys(changes).length === 0) {
         throw new GraphQLError('Nothing to update: send status, rating and/or notes', { extensions: { code: 'BAD_USER_INPUT' } });
@@ -125,9 +153,20 @@ export const resolvers = {
       return rest.updateEntry(context.auth, input.shelfId, input.workId, changes);
     },
     removeFromShelf: async (_parent, { shelfId, workId }, context) => {
-      requireUser(context);
+      requireRole(context, ...SHELF_WRITERS);
       await rest.removeEntry(context.auth, shelfId, workId);
       return true;
+    },
+    moderateShelf: async (_parent, { input }, context) => {
+      requireRole(context, 'admin');
+      const { shelfId, action } = input;
+      if (action === 'RENAME') {
+        const name = input.newName?.trim();
+        if (!name) throw new GraphQLError('newName is required to RENAME a shelf', { extensions: { code: 'BAD_USER_INPUT' } });
+        return { action, shelfId, shelf: await rest.adminRenameShelf(context.auth, shelfId, name) };
+      }
+      await rest.adminDeleteShelf(context.auth, shelfId);
+      return { action, shelfId, shelf: null };
     },
   },
 };

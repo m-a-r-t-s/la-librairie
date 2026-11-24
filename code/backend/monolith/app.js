@@ -36,6 +36,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/books', require('./routes/catalog'));
 app.use('/api', require('./routes/bookshelf'));
 app.use('/api', require('./routes/history'));
+app.use('/api/admin', require('./routes/admin'));
 
 // Landing page: points visitors to the docs and health check
 app.get('/', (req, res) => {

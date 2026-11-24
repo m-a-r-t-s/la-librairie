@@ -1,6 +1,10 @@
+# Copy of code/backend/services/graphql-service/src/schema.graphql (the file the service runs).
+# Update both together. Example queries with responses: example-queries.md
+
 """Reading status of a book on a shelf. Mapped to the REST values wantToRead / reading / read."""
 enum ReadingStatus { WANT_TO_READ READING READ }
 
+"""USER can manage their own shelves; ADMIN can also moderate everyone's shelves."""
 enum Role { USER ADMIN }
 
 """The signed-in reader (from the JWT)."""
@@ -58,6 +62,8 @@ type Query {
   shelf(id: ID!): Shelf
   "One book's details from the Catalog service. No token needed; null if unknown."
   book(workId: ID!): Book
+  "Every user's shelves, newest first, optionally only those whose name or owner contains search. ADMIN only."
+  allShelves(search: String, first: Int = 50): [AdminShelf!]!
 }
 
 input CreateShelfInput { name: String! }
@@ -65,7 +71,34 @@ input AddToShelfInput { shelfId: ID!, workId: ID!, status: ReadingStatus = WANT_
 """Only the fields you send are changed; send null to clear rating or notes."""
 input UpdateShelfEntryInput { shelfId: ID!, workId: ID!, status: ReadingStatus, rating: Int, notes: String }
 
-"""All mutations require a token and only change the signed-in reader's own shelves."""
+"""A shelf as an admin sees it: any user's shelf, with its owner. Stored by the monolith."""
+type AdminShelf {
+  id: ID!
+  name: String!
+  "Username of the shelf's owner."
+  owner: String!
+  entryCount: Int!
+  createdAt: String!
+}
+
+"""What an admin does to a shelf during moderation."""
+enum ModerationAction { RENAME DELETE }
+
+"""Moderate any user's shelf, e.g. one with an offensive name. newName is required for RENAME."""
+input ModerateShelfInput { shelfId: ID!, action: ModerationAction!, newName: String }
+
+"""The result of a moderation action."""
+type ModerationResult {
+  action: ModerationAction!
+  shelfId: ID!
+  "The shelf after the change; null after DELETE."
+  shelf: AdminShelf
+}
+
+"""
+Every mutation requires a token and a role. The shelf mutations need USER or ADMIN and only
+change the signed-in reader's own shelves; moderateShelf needs ADMIN. Wrong role: FORBIDDEN.
+"""
 type Mutation {
   createShelf(input: CreateShelfInput!): Shelf!
   renameShelf(id: ID!, name: String!): Shelf!
@@ -75,4 +108,6 @@ type Mutation {
   updateShelfEntry(input: UpdateShelfEntryInput!): ShelfEntry!
   "Removes a book from a shelf. Returns true."
   removeFromShelf(shelfId: ID!, workId: ID!): Boolean!
+  "Rename or delete any user's shelf. ADMIN only; the monolith logs every action."
+  moderateShelf(input: ModerateShelfInput!): ModerationResult!
 }

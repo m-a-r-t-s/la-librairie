@@ -20,6 +20,10 @@ and book details from the Catalog, both over REST.
   `jwtAuth` helper, and the same header is forwarded to the monolith, so the monolith's
   ownership checks still apply. `book` is public; everything else needs a token. The gateway
   does not check `/graphql` itself (see `docs/contracts.md`, section 4).
+- **Roles.** Every mutation names the roles allowed to run it (`requireRole` in
+  `src/resolvers.js`). The shelf mutations need `USER` or `ADMIN`; moderation (`allShelves`,
+  `moderateShelf`) needs `ADMIN`. Anyone else gets `FORBIDDEN`, and the monolith's
+  `/api/admin/*` routes check the role again.
 - **DataLoader.** Each request gets fresh loaders (`src/loaders.js`), so a book is fetched from
   the Catalog only once per request, however many shelves it is on. With `CATALOG_BATCH=true`,
   all books on the page are fetched in one `GET /api/books?ids=...` call.
@@ -34,7 +38,9 @@ and book details from the Catalog, both over REST.
 
 | Queries | Mutations |
 |---|---|
-| `me`, `myShelves`, `shelf(id)`, `book(workId)` | `createShelf`, `renameShelf`, `deleteShelf`, `addToShelf`, `updateShelfEntry`, `removeFromShelf` |
+| `me`, `myShelves`, `shelf(id)`, `book(workId)`, `allShelves(search, first)` (admin) | `createShelf`, `renameShelf`, `deleteShelf`, `addToShelf`, `updateShelfEntry`, `removeFromShelf`, `moderateShelf` (admin) |
+
+Example queries and mutations with sample responses: [`docs/graphql/example-queries.md`](../../../../docs/graphql/example-queries.md).
 
 Example: the whole My Shelves page in one request.
 
@@ -93,8 +99,8 @@ To send a token in GraphiQL, add it under **Headers**:
 
 ## Testing
 
-`tests/graphql.postman_collection.json` (19 requests) runs through the gateway: the public
-book query, every shelf query and mutation, and the error cases (no token, query too deep,
-duplicates, rating out of range). With the stack running:
+`tests/graphql.postman_collection.json` (29 requests) runs through the gateway: the public
+book query, every shelf query and mutation, admin moderation, and the error cases (no token,
+wrong role, query too deep, duplicates, rating out of range). With the stack running:
 
     npx newman run tests/graphql.postman_collection.json
