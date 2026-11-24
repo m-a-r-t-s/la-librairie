@@ -20,7 +20,7 @@ const ROUTES = [
   // GraphQL checks the token itself, field by field (the book query is public, and GraphiQL must load)
   { prefix: '/graphql',              service: 'graphql-service',        target: env('GRAPHQL_URL', 'http://localhost:4000'),                auth: false },
   { prefix: '/api/recommendations',  service: 'recommendation-service', target: env('RECOMMENDATION_URL', 'http://localhost:3003'),         auth: true },
-  { prefix: '/api/ai/',              service: 'ai-service',             target: env('AI_URL', 'http://localhost:3001'),                     auth: true, timeoutMs: 30000 },
+  { prefix: '/api/ai/',              service: 'ai-service',             target: env('AI_URL', 'http://localhost:3001'),                     auth: true, timeoutMs: 35000 },
   { prefix: '/api/stats',            service: 'reading-stats-service',  target: env('READING_STATS_URL', 'http://localhost:3004'),          auth: true },
   { prefix: '/api/metrics',          service: 'metrics-service',        target: env('METRICS_URL', 'http://localhost:3005'),                auth: true },
 ];

@@ -3,16 +3,16 @@
 How La LibrAIrie's services talk to each other. Code against these, and change them only by
 updating this file in a pull request that the affected owners approve.
 
-**Status key:** ✅ agreed (already built) · 📝 proposed (owner: please confirm or edit by **Mon Nov 23**)
+**Status key:** ✅ agreed · 📝 proposed. All contracts were agreed on Nov 23, 2026.
 
 | # | Contract | Owner | Status |
 |---|---|---|---|
 | 1 | [Names, ports and environment variables](#1-names-ports-and-environment-variables) | Everyone | ✅ (in `docker-compose.yml`) |
 | 2 | [Authentication (JWT)](#2-authentication-jwt) | Martha | ✅ |
-| 3 | [Errors](#3-errors) | Everyone | 📝 |
+| 3 | [Errors](#3-errors) | Everyone | ✅ |
 | 4 | [Gateway routes](#4-gateway-routes) | Martha | ✅ (built) |
 | 5 | [Catalog API](#5-catalog-api) | Faiz (extraction: Jacob) | ✅ |
-| 6 | [Recommendation, AI and Reading Stats APIs](#6-recommendation-ai-and-reading-stats-apis) | Jacob, Faiz | ✅ Stats · 📝 AI, Recommendation |
+| 6 | [Recommendation, AI and Reading Stats APIs](#6-recommendation-ai-and-reading-stats-apis) | Jacob, Faiz | ✅ |
 | 7 | [Metrics](#7-metrics) | Faiz | ✅ |
 | 8 | [Shelves and history API](#8-shelves-and-history-api) | Martha | ✅ |
 | 9 | [Frontend shell](#9-frontend-shell) | Faiz | ✅ |
@@ -92,7 +92,7 @@ adds its `Dockerfile` and `.dockerignore`, deletes its `profiles: [planned]` lin
 
 ## 3. Errors
 
-📝 **Proposed (everyone):** keep the format the monolith already uses, and let the **HTTP status**
+✅ **Agreed (everyone):** keep the format the monolith already uses, and let the **HTTP status**
 carry the meaning.
 
 ```json
@@ -150,7 +150,7 @@ reaches the Catalog as `GET /api/books/OL27448W`.
 |---|---|---|
 | `GET /api/books/search?q=&author=&subject=&limit=` | ✅ exists | `{ query, count, results: [Book] }` (limit 1–50, default 10) |
 | `GET /api/books/{workId}` | ✅ exists | `Book`, header `X-Cache: HIT/MISS`; 404 if unknown |
-| `GET /api/books?ids=OL27448W,OL82563W` | 📝 new | `{ books: [Book], missing: [workId] }`, at most 50 IDs, order of `ids` kept |
+| `GET /api/books?ids=OL27448W,OL82563W` | ✅ new | `{ books: [Book], missing: [workId] }`, at most 50 IDs, order of `ids` kept |
 
 The batch endpoint lets GraphQL's DataLoader fetch every book on a page in **one** request.
 
@@ -167,7 +167,9 @@ The batch endpoint lets GraphQL's DataLoader fetch every book on a page in **one
 `coverId`, `coverUrl`, `firstPublishYear` and `pageCount` may be `null`.
 
 **Details only** (`GET /api/books/{workId}`, not search or batch) add two fields:
-`description` (may be `null`) and `authorSummary: { name, extract, wikipediaUrl }` (may be `null`). The Catalog is the only
+`description` (may be `null`) and `authorSummary: { name, extract, wikipediaUrl }` (may be `null`). 
+
+The Catalog is the only
 service that writes to the `books` table; work IDs and the column names stay as they are, since
 shelf entries reference them.
 
@@ -190,7 +192,7 @@ someone else's data.
 
 ### AI service (Jacob)
 
-📝 **Proposed (Jacob), for review.** Both endpoints need a token. The AI service takes the user
+✅ **Agreed (Jacob).** Both endpoints need a token. The AI service takes the user
 from the token's `sub` and forwards the user's `Authorization` header to every service it calls.
 
 | Endpoint | Purpose | Response |
@@ -223,7 +225,7 @@ from the token, and `/api/ai/*` keeps the gateway's routing simple (`/api/users/
 
 ### Recommendation service (Jacob)
 
-📝 **Proposed (Jacob), for review.** Uses the existing `recommendations` table. Every endpoint
+✅ **Agreed (Jacob).** Uses the existing `recommendations` table. Every endpoint
 needs a token and works on **the signed-in user's own** recommendations (404 for anyone else's).
 
 **Recommendation:**
@@ -258,10 +260,8 @@ updates the recommendation's status, as documented in Weekly Report 2.
 
 ✅ **Agreed (Faiz).** My Reading Year reads `GET /api/stats/me`, not `/api/users/{id}/stats`.
 
-**For GraphQL:** which of these should the GraphQL schema expose? (Currently planned: shelves,
-entries, books; recommendations optional.)
-**Jacob:** recommendations don't need to be in GraphQL. The AI Recommendations page uses these
-REST endpoints directly.
+**For GraphQL:** not needed. GraphQL covers shelves, entries and books; the AI Recommendations
+page uses these REST endpoints directly (agreed with Jacob).
 
 ---
 
