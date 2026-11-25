@@ -16,6 +16,7 @@ data:
   MONOLITH_URL: http://monolith:3000
   GRAPHQL_URL: http://graphql-service:3000
   CATALOG_URL: http://catalog-service:3000
+  CATALOG_BATCH: "true"                          # GraphQL loads all books on a page in one request
   RECOMMENDATION_URL: http://recommendation-service:3000
   READING_STATS_URL: http://reading-stats-service:3000
   METRICS_URL: http://metrics-service:3000
