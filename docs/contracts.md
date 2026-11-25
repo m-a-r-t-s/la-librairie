@@ -199,7 +199,7 @@ from the token's `sub` and forwards the user's `Authorization` header to every s
 
 | Endpoint | Purpose | Response |
 |---|---|---|
-| `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain). `request`: 1–500 characters | **201** when picks were saved: `{ followUpQuestion: null, picks: [{ recommendationId, workId, explanation, book: Book }], toolsUsed, mode }`. **200** when nothing was saved: `{ followUpQuestion, picks: [], message?, toolsUsed, mode }` (request too vague, or no new matches) |
+| `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain). `request`: 1–500 characters | **201** when picks were saved: `{ followUpQuestion: null, picks: [{ recommendationId, workId, explanation, book: Book }], toolsUsed, mode, cached }`. **200** when nothing was saved: `{ followUpQuestion, picks: [], message?, toolsUsed, mode, cached }` (request too vague, or no new matches) |
 | `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain). `year`: 2000 to the current year | **200** `{ year, stats: { booksRead, pagesRead, averageRating }, headline, topSubjects, favoriteBook: { workId, title, why }, highlights, suggestionForNextYear, mode, cached }` |
 
 This replaces `POST /api/users/{userId}/recommendations` from Weekly Report 2: the user now comes
@@ -223,6 +223,10 @@ from the token, and `/api/ai/*` keeps the gateway's routing simple (`/api/users/
 - **Errors:** 400 invalid body; 401 no or invalid token; 502 the LLM's output was still invalid
   after one retry, or a service answered unexpectedly; 503 a service it needs is down, or the
   whole request took over 30 s. Nothing is saved on an error.
+- **Concierge cache (cost control):** the same user sending the same request (case and spacing
+  ignored) with unchanged shelves within 10 minutes gets the previous answer with `cached: true`
+  and no LLM calls. Any change to the user's shelves gives a fresh answer; fallback answers are
+  never cached.
 - **Metrics:** after each chain, one `POST /internal/metrics/ai` event (section 7).
 
 ### Recommendation service (Jacob)

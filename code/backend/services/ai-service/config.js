@@ -10,15 +10,23 @@ const apiKey = process.env.LLM_API_KEY || '';
 const mode = process.env.AI_MOCK === 'true' || !apiKey ? 'mock' : 'live';
 
 module.exports = {
-  port: Number(process.env.PORT) || 3001,
+  port: Number(process.env.PORT) || 3000,           // every service listens on 3000 (contracts, section 1)
   monolithUrl,
   catalogUrl: trimSlash(process.env.CATALOG_URL || monolithUrl),
   mode,
   provider: process.env.LLM_PROVIDER || 'groq',
-  model: process.env.LLM_MODEL || '',
+  // A Groq production model that supports tool calling and strict JSON-schema output
+  model: process.env.LLM_MODEL || 'openai/gpt-oss-120b',
+  // The provider's API address. Point it somewhere unreachable to demo the fallback to mock mode.
+  llmBaseUrl: trimSlash(process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1'),
   apiKey,
   upstreamTimeoutMs: 8000,     // per call to another service; above the Catalog's own 5 s Open Library timeout
+  llmTimeoutMs: 15000,         // per LLM call; a slow provider falls back to the mock client
   requestTimeoutMs: 30000,     // whole concierge request (Phase II design: 30 seconds)
   maxToolCalls: 5,             // tool calls per concierge request (Phase II design)
+  // How long a concierge answer is reused for the same user, request and shelves (0 turns it off)
+  conciergeCacheTtlMs: process.env.CONCIERGE_CACHE_TTL_MS !== undefined
+    ? Number(process.env.CONCIERGE_CACHE_TTL_MS) || 0
+    : 10 * 60 * 1000,
   maxPicks: 5,
 };

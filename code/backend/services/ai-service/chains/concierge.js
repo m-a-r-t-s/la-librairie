@@ -1,18 +1,22 @@
-// AI Reading Concierge: the tool-calling chain (Phase II Section 7.3, Weekly Report 2 C.2).
+// AI Reading Concierge: the tool-calling chain (Phase II Section 7.3, docs/contracts.md section 6).
 //
-//   1. [Backend] Read the user's history with excludeShelved=true
+//   1. [Backend] Read the user's history with excludeShelved=true (with the user's token)
 //   2. [LLM]     Interpret the request and search for candidates through the tools
 //   3. [Backend] Verify each candidate: it came from a tool result, exists in the Catalog,
 //                and is not already on one of the user's shelves
 //   4. [LLM]     Rank the verified candidates (structured output, checked with Zod, one retry)
 //   5. [Backend] Drop any pick that is not on the verified list
 //
+// If the LLM provider is down, slow or rate-limited, the rest of the request runs on the mock
+// client and the response says mode: "fallback"; every other step still runs for real.
 // Not yet built: saving picks as "proposed" through the Recommendation service.
 const config = require('../config');
 const services = require('../clients/services');
 const { ApiError } = require('../helpers/errors');
 const { rankingSchema, describeIssues, WORK_ID } = require('../schemas/concierge');
+const { ProviderUnavailableError } = require('../llm/errors');
 const { createTools } = require('./tools');
+const cache = require('./conciergeCache');
 
 const MAX_CANDIDATES_TO_VERIFY = 10;
 const FAVORITE_MIN_RATING = 4;
@@ -36,7 +40,7 @@ function summarizeHistory(history) {
 }
 
 // Step 3: our code, not the LLM, decides which candidates are real and new
-async function verifyCandidates(candidateIds, { seenWorkIds, excludeWorkIds, markUsed }) {
+async function verifyCandidates(candidateIds, { seenWorkIds, excludeWorkIds, markUsed, auth }) {
   const excluded = new Set(excludeWorkIds);
   const unique = [...new Set(candidateIds)]
     .filter((id) => WORK_ID.test(id) && seenWorkIds.has(id) && !excluded.has(id))
@@ -45,18 +49,39 @@ async function verifyCandidates(candidateIds, { seenWorkIds, excludeWorkIds, mar
   const verified = [];
   for (const workId of unique) {
     markUsed('getBookDetails');
-    const { status, body } = await services.getBookDetails(workId);
+    const { status, body } = await services.getBookDetails(workId, auth);
     // A merged work can resolve to a different ID, which may already be on a shelf
     if (status === 200 && !excluded.has(body.workId)) verified.push(body);
   }
   return verified;
 }
 
+// Runs one LLM step, switching to the mock client for the rest of the request if the provider fails
+function createRunner(llm, mock) {
+  const state = { mode: llm.mode, usage: { calls: 0, promptTokens: 0, completionTokens: 0 } };
+  async function call(method, input) {
+    if (state.mode === 'fallback') return mock[method](input);
+    try {
+      return await llm[method]({ ...input, usage: state.usage });
+    } catch (err) {
+      if (err instanceof ApiError) throw err;            // e.g. a service it called through a tool is down
+      if (!(err instanceof ProviderUnavailableError)) {
+        console.error('LLM provider error:', err.message);
+        throw new ApiError(502, 'The AI provider returned an error. Please try again.');
+      }
+      console.warn(`LLM provider unavailable (${err.message}); finishing this request with the mock client`);
+      state.mode = 'fallback';
+      return mock[method](input);
+    }
+  }
+  return { call, state };
+}
+
 // Step 4: ask the LLM to rank, validate its output, retry once with the problems
-async function rankWithRetry(llm, input) {
+async function rankWithRetry(call, input) {
   let problems = null;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const output = await llm.rankCandidates({ ...input, problems });
+    const output = await call('rankCandidates', { ...input, problems });
     const parsed = rankingSchema.safeParse(output);
     if (parsed.success) return parsed.data;
     problems = describeIssues(parsed.error);
@@ -65,11 +90,9 @@ async function rankWithRetry(llm, input) {
   throw new ApiError(502, 'The AI returned an invalid response. Please try again.', problems);
 }
 
-async function recommend(llm, userId, request) {
-  // Step 1: history (also confirms the user exists)
-  const { status, body } = await services.getReadingHistory(userId, { excludeShelved: true });
-  // Only the monolith's "No user found" means the user is missing. Any other 404 (for example
-  // "Route ... not found" from an out-of-date monolith) is a problem with the core API, not the request.
+async function recommend(llm, mock, { userId, auth }, request) {
+  // Step 1: history, with the user's token (the monolith only shows a user their own history)
+  const { status, body } = await services.getReadingHistory(userId, { excludeShelved: true }, auth);
   if (status === 404 && /^No user found/.test(body?.error ?? '')) {
     throw new ApiError(404, `No user found with ID ${userId}`);
   }
@@ -80,22 +103,37 @@ async function recommend(llm, userId, request) {
   }
   const history = summarizeHistory(body);
 
-  const { tools, toolsUsed, seenWorkIds, markUsed } = createTools(userId);
-  markUsed('getReadingHistory');
+  // Same user, same request, same shelves within the last 10 minutes: reuse that answer, no LLM calls
+  const cacheKey = cache.keyFor(userId, request, history);
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    console.log('Concierge: answered from cache (no LLM calls)');
+    return { ...cached, cached: true };
+  }
 
-  const result = (followUpQuestion, picks, message) => ({
-    userId,
-    request,
-    followUpQuestion,
-    picks,
-    ...(message && { message }),
-    toolsUsed: [...toolsUsed],
-    mode: llm.mode,
-    saved: false,   // picks are not stored yet; the Recommendation service is next
-  });
+  const { tools, toolsUsed, seenWorkIds, markUsed } = createTools(userId, auth);
+  markUsed('getReadingHistory');
+  const { call, state } = createRunner(llm, mock);
+
+  const result = (followUpQuestion, picks, message) => {
+    if (state.usage.calls) {
+      console.log(`Concierge: ${state.mode} mode, ${state.usage.calls} LLM calls, `
+        + `${state.usage.promptTokens} prompt + ${state.usage.completionTokens} completion tokens`);
+    }
+    const value = {
+      followUpQuestion,
+      picks,
+      ...(message && { message }),
+      toolsUsed: [...toolsUsed],
+      mode: state.mode,
+      saved: false,   // picks are not stored yet; the Recommendation service is next
+    };
+    cache.set(cacheKey, value);
+    return { ...value, cached: false };
+  };
 
   // Step 2: the LLM interprets the request and searches
-  const found = await llm.findCandidates({ request, history, tools });
+  const found = await call('findCandidates', { request, history, tools });
   if (found.followUpQuestion) return result(found.followUpQuestion, []);
 
   // Step 3: verification
@@ -103,11 +141,12 @@ async function recommend(llm, userId, request) {
     seenWorkIds,
     excludeWorkIds: history.excludeWorkIds,
     markUsed,
+    auth,
   });
   if (!verified.length) return result(null, [], 'No new matches found; try a broader request');
 
   // Step 4: ranking
-  const ranking = await rankWithRetry(llm, { request, history, candidates: verified });
+  const ranking = await rankWithRetry(call, { request, history, candidates: verified });
   if (ranking.followUpQuestion && !ranking.picks.length) return result(ranking.followUpQuestion, []);
 
   // Step 5: keep only verified picks, once each, and attach the book details we verified
@@ -125,7 +164,7 @@ async function recommend(llm, userId, request) {
 }
 
 // Whole-request time limit (30 seconds in the Phase II design)
-async function runConcierge(llm, userId, request) {
+async function runConcierge(llm, mock, user, request) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
@@ -134,7 +173,7 @@ async function runConcierge(llm, userId, request) {
     );
   });
   try {
-    return await Promise.race([recommend(llm, userId, request), timeout]);
+    return await Promise.race([recommend(llm, mock, user, request), timeout]);
   } finally {
     clearTimeout(timer);
   }

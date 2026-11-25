@@ -1,79 +1,98 @@
 # AI service
 
 Runs La LibrAIrie's AI chains and is the only service that holds the LLM API key.
-It reads data only through the Monolith and Catalog REST APIs; it has no database.
+It reads data only through the Monolith and Catalog REST APIs, always with the signed-in user's
+own token, and has no database (docs/contracts.md, sections 2 and 6).
 
-**Status:** skeleton. The AI Reading Concierge runs end to end in **mock mode**. Live mode
-(tool calling through Groq), saving picks through the Recommendation service, and the My Reading
-Year chain are next (see Weekly Report 2, C.2 and E.5).
+**Status:** the AI Reading Concierge works end to end in **live mode** (Groq) and **mock mode**,
+with a fallback to mock when Groq fails. Next: saving picks through the Recommendation service,
+the My Reading Year chain, and AI usage metrics (Weekly Report 2, E.5).
 
 ## Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Service status and the active mode (`mock` or `live`) |
-| POST | `/api/users/{userId}/recommendations` | AI Reading Concierge: body `{ "request": "..." }` |
+| GET | `/health` | Service status, the active mode (`mock` or `live`) and, in live mode, the model |
+| POST | `/api/ai/concierge` | AI Reading Concierge. Needs `Authorization: Bearer <token>`. Body: `{ "request": "..." }` (1–500 characters) |
 
-Errors use the same `{ error, details? }` format as the monolith: 400 invalid input,
-404 unknown user, 502 the AI's output was still invalid after one retry (or the core API
-answered with something unexpected, such as an out-of-date monolith without the history route),
-503 another service (or the LLM) is unreachable or the request took over 30 seconds.
+The user always comes from the token, never from the request. Response (200):
+`{ followUpQuestion, picks: [{ workId, explanation, book }], message?, toolsUsed, mode, saved, cached }`.
+`saved` is `false` until the Recommendation service stores picks as `proposed`.
+
+**Cache (cost control):** the same user sending the same request (case and spacing ignored)
+with unchanged shelves within 10 minutes gets the previous answer with `cached: true` and no LLM
+calls. Adding, rating or removing a book gives a fresh answer, and fallback answers are never
+cached. Set `CONCIERGE_CACHE_TTL_MS` to change the 10 minutes (`0` turns the cache off). The
+cache is in memory, so each replica has its own and a restart empties it.
+
+Errors use the shared `{ error, details? }` format: 400 invalid input, 401 missing or invalid
+token, 502 the AI's output was still invalid after one retry or a service answered
+unexpectedly, 503 a service it needs is down or the request took over 30 seconds.
 
 ## How the concierge works
 
-1. **Backend:** reads the user's history with `excludeShelved=true` (Monolith).
+1. **Backend:** reads the user's history with `excludeShelved=true` (Monolith, with the user's token).
 2. **LLM:** interprets the request and searches through read-only tools:
-   `getReadingHistory`, `searchBooks`, `getBookDetails` (at most 5 calls).
+   `searchBooks`, `getBookDetails`, `getReadingHistory` (at most 5 calls, arguments allowlisted),
+   then calls `submitCandidates` with the work IDs it found.
 3. **Backend:** verifies every candidate: it came back from a tool, exists in the Catalog,
    and is not already on one of the user's shelves.
-4. **LLM:** ranks the verified candidates. Its output is checked with a Zod schema
-   (`schemas/concierge.js`); invalid output gets one retry with the problems listed.
+4. **LLM:** ranks the verified candidates. The output must match a strict JSON schema at Groq,
+   and is checked again with Zod (`schemas/concierge.js`); invalid output gets one retry.
 5. **Backend:** drops any pick that is not on the verified list and attaches the book details.
 
-The response includes `toolsUsed`, `mode`, and `saved` (`false` until the Recommendation
-service stores picks as `proposed`).
+Our instructions go in the system message; the user's request and all book data go in separate
+messages as data, so they can't change the rules.
 
-## Mock mode
+## Modes
 
-Mock mode is on when `AI_MOCK=true`, or when `LLM_API_KEY` is empty. The LLM is
-replaced by `MockLLMClient` (`llm/mockLLMClient.js`), which has the same interface:
-it searches by the user's top-rated subject, picks the first 3 verified candidates, and
-writes template explanations. Every other step (history, Catalog search, verification,
-validation) runs for real, and the output passes the same Zod schema.
+| Mode | When | What answers |
+|---|---|---|
+| `mock` | `AI_MOCK=true`, or `LLM_API_KEY` empty | `MockLLMClient`: searches the user's top-rated subject, picks the first 3 verified books, template explanations |
+| `live` | `AI_MOCK=false` and a key | Groq (`LLM_MODEL`, default `openai/gpt-oss-120b`) |
+| `fallback` | live, but Groq is down, slow (15 s), rate-limited (429) or keeps making invalid tool calls | the mock client finishes that request |
 
-Live mode settings are `LLM_PROVIDER` (default `groq`), `LLM_MODEL` and `LLM_API_KEY`.
-Live mode is not implemented yet, so the service refuses to start with a key set unless
-`AI_MOCK=true`.
+In every mode, everything except the LLM runs for real (history, Catalog search, verification,
+validation). **To demo the fallback**, set `LLM_BASE_URL` to an address where nothing listens,
+e.g. `LLM_BASE_URL=http://127.0.0.1:9`: requests then answer with `"mode": "fallback"`.
 
-## Run it locally
+Groq's free tier allows 30 requests and 8,000 tokens per minute. One live concierge request uses
+about 4 LLM calls and 5,000–6,000 tokens, so back-to-back requests may hit the limit and fall back.
 
-Start the monolith first (from `code/`: `docker compose up -d --build`), then:
+## Run it
+
+With Docker Compose it starts with the rest of the stack (from `code/`: `docker compose up --build`)
+in mock mode, reachable through the gateway at http://localhost:8080/api/ai/concierge. For live
+mode, set `AI_MOCK=false` and `LLM_API_KEY` in `code/.env` (get a free key at
+https://console.groq.com; never commit it).
+
+Without Docker (the monolith must be running):
 
 ```
 cd code/backend/services/ai-service
-cp .env.example .env      # AI_MOCK=true, MONOLITH_URL and CATALOG_URL point at the monolith
+cp .env.example .env      # set JWT_SECRET to the monolith's value
 npm install
 npm start                 # http://localhost:3001
 ```
 
-Try it:
+Try it (log in through the monolith or gateway first to get a token):
 
 ```
 curl http://localhost:3001/health
-curl -X POST http://localhost:3001/api/users/1/recommendations -H "Content-Type: application/json" -d "{\"request\": \"Something like The Lord of the Rings but shorter\"}"
+curl -X POST http://localhost:8080/api/ai/concierge -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "{\"request\": \"Something like The Lord of the Rings but shorter\"}"
 ```
 
 ## Tests
 
-`tests/ai.postman_collection.json` (repo root) runs against the AI service in mock mode
-with the monolith's sample data:
+`tests/ai.postman_collection.json` (repo root) logs in as `reader1`, then checks the concierge,
+401 without or with an invalid token, and 400 for bad bodies. It passes in mock and live mode:
 
 ```
 npx newman run tests/ai.postman_collection.json
 ```
 
-Use `--env-var aiUrl=...` to point it at a different address.
+It goes through the gateway (`baseUrl`, default http://localhost:8080) and checks `/health` on
+the AI service itself (`aiUrl`, default http://localhost:3001).
 
-Mock mode replaces only the LLM: the concierge still searches the real Open Library through
-the Catalog. When Open Library takes longer than the Catalog's 5-second timeout, the concierge
-request correctly returns 503 and that one test fails; run the collection again.
+The concierge still searches the real Open Library through the Catalog. When Open Library is
+slower than the Catalog's timeout, that request correctly returns 503; run the collection again.
