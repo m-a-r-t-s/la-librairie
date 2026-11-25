@@ -37,6 +37,8 @@ spec:
           valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: DATABASE_URL } }
         - name: JWT_SECRET
           valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: JWT_SECRET } }
+        - name: MONGODB_URI
+          valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: MONGODB_URI, optional: true } }
         readinessProbe:                         # ready for traffic?
           httpGet: { path: /api/health, port: 3000 }
           initialDelaySeconds: 5
