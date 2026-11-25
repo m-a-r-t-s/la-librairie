@@ -1,14 +1,14 @@
-// Chooses the LLM client for the configured mode.
-// Live mode (tool calling through the provider in LLM_PROVIDER, Groq by default) is the next step;
-// until it exists, the service refuses to start in live mode instead of silently falling back to mock answers.
+// Chooses the LLM client for the configured mode:
+//   mock (AI_MOCK=true or no LLM_API_KEY) -> MockLLMClient, scripted answers, no provider calls
+//   live                                   -> the provider in LLM_PROVIDER (Groq)
 const config = require('../config');
 const { MockLLMClient } = require('./mockLLMClient');
+const { GroqLLMClient } = require('./groqClient');
 
 function createLLMClient() {
   if (config.mode === 'mock') return new MockLLMClient();
-  throw new Error(
-    `Live mode (${config.provider}) is not implemented yet. Set AI_MOCK=true (or leave LLM_API_KEY empty).`
-  );
+  if (config.provider === 'groq') return new GroqLLMClient({ apiKey: config.apiKey, model: config.model });
+  throw new Error(`LLM_PROVIDER "${config.provider}" is not supported. Use groq, or set AI_MOCK=true.`);
 }
 
 module.exports = { createLLMClient };

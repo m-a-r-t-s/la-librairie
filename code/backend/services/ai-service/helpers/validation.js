@@ -1,20 +1,10 @@
 // Request validation for the AI service, in the same style as the monolith's helpers
 const { ApiError } = require('./errors');
 
-const MAX_INT = 2147483647;            // PostgreSQL INTEGER upper bound, as in the monolith
 const MAX_REQUEST_LENGTH = 500;
 const CONCIERGE_FIELDS = ['request'];
 
-// Validate a numeric ID from the URL (e.g. :userId) and return it as a number
-function parseId(value, name) {
-  const id = Number(value);
-  if (!/^\d+$/.test(String(value)) || !Number.isSafeInteger(id) || id < 1 || id > MAX_INT) {
-    throw new ApiError(400, `${name} must be a positive whole number`);
-  }
-  return id;
-}
-
-// Validate the POST /api/users/:userId/recommendations body and return the request text
+// Validate the POST /api/ai/concierge body and return the request text
 function parseConciergeBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new ApiError(400, 'Request body must be a JSON object');
@@ -34,4 +24,4 @@ function parseConciergeBody(body) {
   return request.trim();
 }
 
-module.exports = { parseId, parseConciergeBody };
+module.exports = { parseConciergeBody };

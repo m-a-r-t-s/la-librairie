@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "La LibrAIrie - AI service",
-    "description": "AI service in mock mode (owner: Jacob): POST /api/users/{userId}/recommendations and GET /health. Needs the AI service running with AI_MODE=mock and the monolith running with the sample data from data/init/002_seed.sql. aiUrl defaults to http://localhost:3001.",
+    "description": "POST /api/ai/concierge (owner: Jacob), through the gateway with reader1's token. Expects the sample data from data/init/002_seed.sql. Works in mock mode (AI_MOCK=true, no key) and live mode. baseUrl is the gateway (http://localhost:8080); aiUrl is the AI service itself, for /health (http://localhost:3001).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -9,7 +9,7 @@
       "name": "AI service",
       "item": [
         {
-          "name": "Health (200, mock mode)",
+          "name": "Log in as reader1 (saves the token)",
           "event": [
             {
               "listen": "test",
@@ -17,7 +17,54 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Reports the service and mock mode\", () => pm.expect(pm.response.json()).to.include({ status: \"ok\", service: \"ai\", mode: \"mock\" }));"
+                  "const body = pm.response.json();",
+                  "pm.test(\"Returns a token\", () => pm.expect(body.token).to.be.a(\"string\").and.not.empty);",
+                  "pm.collectionVariables.set(\"token\", body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{readerLogin}}\",\n  \"password\": \"{{readerPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "AI service health (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Reports the service and its mode\", () => { pm.expect(body.status).to.eql(\"ok\"); pm.expect(body.service).to.eql(\"ai\"); pm.expect(body.mode).to.be.oneOf([\"mock\", \"live\"]); });"
                 ]
               }
             }
@@ -32,13 +79,12 @@
               ],
               "path": [
                 "health"
-              ],
-              "query": []
+              ]
             }
           }
         },
         {
-          "name": "Concierge recommendations (200, mock)",
+          "name": "Concierge recommendations (200)",
           "event": [
             {
               "listen": "test",
@@ -47,11 +93,115 @@
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"Runs in mock mode and does not save yet\", () => { pm.expect(body.mode).to.eql(\"mock\"); pm.expect(body.saved).to.eql(false); pm.expect(body.followUpQuestion).to.eql(null); });",
-                  "pm.test(\"Returns 1 to 5 picks\", () => { pm.expect(body.picks.length).to.be.within(1, 5); });",
+                  "pm.test(\"Reports its mode and does not save yet\", () => { pm.expect(body.mode).to.be.oneOf([\"mock\", \"live\", \"fallback\"]); pm.expect(body.saved).to.eql(false); });",
+                  "pm.test(\"Returns 1 to 5 picks\", () => { pm.expect(body.followUpQuestion).to.eql(null); pm.expect(body.picks.length).to.be.within(1, 5); });",
                   "pm.test(\"Each pick has a work ID, an explanation, and the verified book\", () => body.picks.forEach(p => { pm.expect(p.workId).to.match(/^OL\\d+W$/); pm.expect(p.explanation).to.be.a(\"string\").and.not.empty; pm.expect(p.book.workId).to.eql(p.workId); pm.expect(p.book.title).to.be.a(\"string\"); }));",
-                  "pm.test(\"Never recommends a book already on the user's shelves\", () => body.picks.forEach(p => pm.expect([\"OL27448W\", \"OL82563W\", \"OL999001W\"]).to.not.include(p.workId)));",
-                  "pm.test(\"Records the tools it used\", () => pm.expect(body.toolsUsed).to.include.members([\"getReadingHistory\", \"searchBooks\", \"getBookDetails\"]));"
+                  "pm.test(\"Never recommends a book already on the reader's shelves\", () => body.picks.forEach(p => pm.expect([\"OL27448W\", \"OL82563W\", \"OL999001W\"]).to.not.include(p.workId)));",
+                  "pm.test(\"Records the tools it used\", () => pm.expect(body.toolsUsed).to.include.members([\"getReadingHistory\", \"getBookDetails\"]));",
+                  "pm.test(\"Says whether it came from the cache\", () => pm.expect(body.cached).to.be.a(\"boolean\"));",
+                  "pm.collectionVariables.set(\"firstMode\", body.mode);",
+                  "pm.collectionVariables.set(\"firstPicks\", JSON.stringify(body.picks.map(p => p.workId)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/concierge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "concierge"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request\": \"Something like The Lord of the Rings but shorter, nothing I've already read.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same request again, different spacing and case (cached)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "// A fallback answer is never cached, so then the second request tries the LLM again",
+                  "if (pm.collectionVariables.get(\"firstMode\") !== \"fallback\") {",
+                  "  pm.test(\"Comes from the cache\", () => pm.expect(body.cached).to.eql(true));",
+                  "  pm.test(\"Has the same picks\", () => pm.expect(JSON.stringify(body.picks.map(p => p.workId))).to.eql(pm.collectionVariables.get(\"firstPicks\")));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/concierge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "concierge"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request\": \"  something like the lord of the rings   but shorter, NOTHING I've already read.  \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Asks for a token\", () => pm.expect(pm.response.json().error).to.include(\"token\"));"
                 ]
               }
             }
@@ -65,17 +215,63 @@
               }
             ],
             "url": {
-              "raw": "{{aiUrl}}/api/users/1/recommendations",
+              "raw": "{{baseUrl}}/api/ai/concierge",
               "host": [
-                "{{aiUrl}}"
+                "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "users",
-                "1",
-                "recommendations"
+                "ai",
+                "concierge"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request\": \"Something like The Lord of the Rings but shorter, nothing I've already read.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Invalid token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Says the token is invalid\", () => pm.expect(pm.response.json().error).to.eql(\"Invalid token\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not-a-real-token"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/concierge",
+              "host": [
+                "{{baseUrl}}"
               ],
-              "query": []
+              "path": [
+                "api",
+                "ai",
+                "concierge"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -106,22 +302,24 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{aiUrl}}/api/users/1/recommendations",
+              "raw": "{{baseUrl}}/api/ai/concierge",
               "host": [
-                "{{aiUrl}}"
+                "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "users",
-                "1",
-                "recommendations"
-              ],
-              "query": []
+                "ai",
+                "concierge"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -143,7 +341,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"Names the unknown field\", () => pm.expect(pm.response.json().error).to.eql(\"Unknown field(s): model\"));"
+                  "pm.test(\"Names the unknown field\", () => pm.expect(pm.response.json().error).to.eql(\"Unknown field(s): userId\"));"
                 ]
               }
             }
@@ -152,26 +350,28 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{aiUrl}}/api/users/1/recommendations",
+              "raw": "{{baseUrl}}/api/ai/concierge",
               "host": [
-                "{{aiUrl}}"
+                "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "users",
-                "1",
-                "recommendations"
-              ],
-              "query": []
+                "ai",
+                "concierge"
+              ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"request\": \"fantasy\",\n  \"model\": \"anything\"\n}",
+              "raw": "{\n  \"request\": \"fantasy\",\n  \"userId\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -198,118 +398,28 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{aiUrl}}/api/users/1/recommendations",
+              "raw": "{{baseUrl}}/api/ai/concierge",
               "host": [
-                "{{aiUrl}}"
+                "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "users",
-                "1",
-                "recommendations"
-              ],
-              "query": []
+                "ai",
+                "concierge"
+              ]
             },
             "body": {
               "mode": "raw",
               "raw": "{ \"request\": \"fantasy\", ",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Malformed userId (400)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"Explains the userId format\", () => pm.expect(pm.response.json().error).to.eql(\"userId must be a positive whole number\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{aiUrl}}/api/users/abc/recommendations",
-              "host": [
-                "{{aiUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "abc",
-                "recommendations"
-              ],
-              "query": []
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"request\": \"Something like The Lord of the Rings but shorter, nothing I've already read.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Unknown user (404)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
-                  "pm.test(\"Says which user is missing\", () => pm.expect(pm.response.json().error).to.eql(\"No user found with ID 999\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{aiUrl}}/api/users/999/recommendations",
-              "host": [
-                "{{aiUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "999",
-                "recommendations"
-              ],
-              "query": []
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"request\": \"Something like The Lord of the Rings but shorter, nothing I've already read.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -323,8 +433,32 @@
   ],
   "variable": [
     {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
       "key": "aiUrl",
       "value": "http://localhost:3001"
+    },
+    {
+      "key": "readerLogin",
+      "value": "reader1"
+    },
+    {
+      "key": "readerPassword",
+      "value": "reader1-password"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "firstMode",
+      "value": ""
+    },
+    {
+      "key": "firstPicks",
+      "value": ""
     }
   ]
 }

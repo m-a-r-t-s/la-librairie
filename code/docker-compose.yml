@@ -96,7 +96,6 @@ services:
 
   # AI chains (Reading Concierge, My Reading Year); the only service with the LLM key. Owner: Jacob
   ai-service:
-    profiles: [planned]
     build: ./backend/services/ai-service
     environment:
       <<: *jwt
@@ -107,8 +106,17 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}          # empty = Groq; an unreachable address demos the fallback
     ports:
       - "3001:3000"
+    depends_on:
+      monolith: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     restart: unless-stopped
 
   # Book search and details (Open Library, Google Books, Wikipedia). Owner: Faiz (extraction: Jacob)
