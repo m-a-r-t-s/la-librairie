@@ -14,11 +14,11 @@ Each service has its own folder and README with its setup, configuration, and te
 
 | Service | Folder | What it does | Status |
 |---|---|---|---|
-| Monolith (core backend) | [`code/backend/monolith/`](code/backend/monolith/) | Catalog, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
+| Monolith (core backend) | [`code/backend/monolith/`](code/backend/monolith/) | Auth, Bookshelf, and History REST APIs over PostgreSQL | Running (this README) |
 | GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and Catalog | Running: JWT, shelf queries and mutations, DataLoader, depth limit |
 | AI service | [`code/backend/services/ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Skeleton: concierge works in mock mode |
 | API gateway | [`code/backend/gateway/`](code/backend/gateway/) | Path routing, JWT check, request metrics | Running: routing, JWT check, request IDs, metrics reporting |
-| Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia) | Planned |
+| Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia); the only writer of the books cache | Running: search, details, batch lookup (Open Library); Google Books and Wikipedia planned |
 | Recommendation service | [`code/backend/services/recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Planned |
 | Reading Stats service | [`code/backend/services/reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics | Planned |
 | Metrics service | [`code/backend/services/metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard | Planned |
@@ -34,14 +34,14 @@ la-librairie/
 │   ├── .env.example          Variables for Docker Compose
 │   ├── backend/
 │   │   ├── gateway/          API gateway: routing, JWT check, metrics (planned)
-│   │   ├── monolith/         Express core: Bookshelf, History, Catalog (until extracted)
+│   │   ├── monolith/         Express core: auth, Bookshelf, History
 │   │   │   ├── app.js, routes/, controllers/, services/, helpers/, db/
 │   │   │   ├── openapi.yaml  OpenAPI 3.1 specification (served at /api-docs)
 │   │   │   ├── Dockerfile, .dockerignore
 │   │   │   └── .env.example  Variables for running the monolith without Docker
 │   │   └── services/
 │   │       ├── ai-service/              AI Reading Concierge (mock mode)
-│   │       ├── catalog-service/         Book search and details (planned)
+│   │       ├── catalog-service/         Book search and details (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── graphql-service/         GraphQL API (prototype)
 │   │       ├── metrics-service/         Request and AI usage metrics (planned)
 │   │       ├── reading-stats-service/   Per-user reading statistics (planned)
@@ -94,11 +94,11 @@ docker compose down              # stop (data is kept)
 docker compose down -v           # stop AND delete the database (schema and sample data reload on next start)
 ```
 
-The stack starts the database, the monolith (http://localhost:3000) and the GraphQL service
-(http://localhost:4000/graphql). Every service listens on port 3000 inside Docker and reaches the
+The stack starts the database, the monolith (http://localhost:3000), the Catalog service
+(http://localhost:3002) and the GraphQL service (http://localhost:4000/graphql). Every service listens on port 3000 inside Docker and reaches the
 others by service name, e.g. `http://monolith:3000`.
 
-**Planned services** (gateway, AI, Catalog, Recommendation, Reading Stats, Metrics, frontend) are
+**Planned services** (gateway, AI, Recommendation, Reading Stats, Metrics, frontend) are
 already in `docker-compose.yml` but marked `profiles: [planned]`, so `docker compose up` skips them.
 Owners: when your service has a Dockerfile, a `.dockerignore` and `GET /health`, delete its
 `profiles` line.
@@ -167,16 +167,19 @@ Stop the API container first (`docker compose stop monolith`) if it is running, 
   checks the 400/401/404/409 cases, checks that a second user cannot see or change the
   shelf (404), and deletes the shelf at the end, so it can be run repeatedly.
 
-  The collections use a `baseUrl` variable (default `http://localhost:3000`). To test the
-  deployed API instead, add `--env-var baseUrl=https://la-librairie-api.onrender.com`.
+  The collections use a `baseUrl` variable: `http://localhost:3000` (the monolith) by default,
+  and `http://localhost:3002` (the Catalog service) for the catalog collection. Use
+  `--env-var baseUrl=http://localhost:8080` to go through the gateway, or
+  `--env-var baseUrl=https://la-librairie-api.onrender.com` to test the deployed API.
   They can also be imported into Postman (**File → Import**).
 - **Swagger UI:** open http://localhost:3000/api-docs and use **Try it out**.
 - **Quick checks:**
 
   ```
   curl http://localhost:3000/api/health
-  curl "http://localhost:3000/api/books/search?q=the%20hobbit&limit=3"
-  curl -i http://localhost:3000/api/books/OL45804W
+  curl "http://localhost:3002/api/books/search?q=the%20hobbit&limit=3"
+  curl -i http://localhost:3002/api/books/OL45804W
+  curl "http://localhost:3002/api/books?ids=OL27448W,OL82563W"
   curl "http://localhost:3000/api/users/1/history?status=read&minRating=4&excludeShelved=true"
   TOKEN=$(curl -s http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"login":"reader1","password":"reader1-password"}' | jq -r .token)
   curl http://localhost:3000/api/auth/me -H "Authorization: Bearer $TOKEN"
@@ -190,8 +193,9 @@ Stop the API container first (`docker compose stop monolith`) if it is running, 
 | POST | `/api/auth/login` | Sign in with username or email; returns a JWT (1 hour) | ✅ Done |
 | GET | `/api/auth/me` | The signed-in user (needs `Authorization: Bearer <token>`) | ✅ Done |
 | GET | `/api/health` | Server and database status | ✅ Done |
-| GET | `/api/books/search` | Search Open Library; normalized, cached results (`q`, `author`, `subject`, `limit`) | ✅ Done |
-| GET | `/api/books/{workId}` | Book details from cache, or fetched and cached (`X-Cache: HIT/MISS`) | ✅ Done |
+| GET | `/api/books/search` | Search Open Library; normalized, cached results (`q`, `author`, `subject`, `limit`) (Catalog service) | ✅ Done |
+| GET | `/api/books/{workId}` | Book details from cache, or fetched and cached (`X-Cache: HIT/MISS`) (Catalog service) | ✅ Done |
+| GET | `/api/books?ids=` | Up to 50 books in one request: `{ books, missing }` (Catalog service) | ✅ Done |
 | GET | `/api/shelves` | My shelves with book counts (token) | ✅ Done |
 | POST | `/api/shelves` | Create a shelf (409 if the name is taken) (token) | ✅ Done |
 | GET | `/api/shelves/{shelfId}` | One of my shelves with its books (token) | ✅ Done |

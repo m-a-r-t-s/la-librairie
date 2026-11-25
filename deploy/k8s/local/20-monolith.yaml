@@ -1,4 +1,4 @@
-# Monolith: auth (JWT), shelves, history, and the Catalog until it is extracted. Owner: Martha
+# Monolith: auth (JWT), shelves, history. Owner: Martha
 # Image: minikube image build -t la-librairie/monolith:dev code/backend/monolith
 # Stateless (all data is in Postgres), so it runs 2 replicas behind one Service.
 apiVersion: apps/v1

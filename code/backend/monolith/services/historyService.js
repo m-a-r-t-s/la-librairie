@@ -2,7 +2,7 @@
 // This is the AI Reading Concierge's main tool: it reads what the user rated and noted,
 // and (with excludeShelved) which books it must never recommend.
 const db = require('../db/pool');
-const { bookFromRow } = require('./catalogService');
+const { bookFromRow } = require('./catalogClient');
 const { ApiError } = require('../helpers/errors');
 const { STATUS_TO_DB, STATUS_FROM_DB } = require('../helpers/bookshelfValidation');
 

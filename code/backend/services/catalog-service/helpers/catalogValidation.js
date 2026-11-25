@@ -44,4 +44,27 @@ function validateWorkId(workId) {
   }
 }
 
-module.exports = { parseSearchQuery, validateWorkId };
+const MAX_BATCH_IDS = 50;
+
+// Validate GET /api/books?ids=OL27448W,OL82563W and return the IDs, duplicates removed, order kept
+function parseIdsQuery(query) {
+  const unknown = Object.keys(query).filter((key) => key !== 'ids');
+  if (unknown.length) {
+    throw new ApiError(400, `Unknown query parameter(s): ${unknown.join(', ')}`, ['Allowed parameters: ids']);
+  }
+  if (typeof query.ids !== 'string' || !query.ids.trim()) {
+    throw new ApiError(400, 'ids is required: a comma-separated list of work IDs, e.g. ids=OL27448W,OL82563W');
+  }
+
+  const ids = [...new Set(query.ids.split(',').map((id) => id.trim()).filter(Boolean))];
+  const invalid = ids.filter((id) => !WORK_ID_PATTERN.test(id));
+  if (invalid.length) {
+    throw new ApiError(400, 'Invalid work ID(s)', invalid.map((id) => `${id} is not an Open Library work ID, e.g. OL27448W`));
+  }
+  if (ids.length > MAX_BATCH_IDS) {
+    throw new ApiError(400, `At most ${MAX_BATCH_IDS} work IDs per request`);
+  }
+  return ids;
+}
+
+module.exports = { parseSearchQuery, validateWorkId, parseIdsQuery };
