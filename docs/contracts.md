@@ -46,6 +46,7 @@ name**. The host ports are only for testing a service directly.
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | every service that checks tokens | Same secret everywhere; Secret in Kubernetes |
 | `MONOLITH_URL`, `CATALOG_URL`, `RECOMMENDATION_URL`, `READING_STATS_URL`, `METRICS_URL`, `AI_URL`, `GRAPHQL_URL` | callers of those services | e.g. `CATALOG_URL=http://catalog-service:3000` |
 | `AI_MOCK`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | ai-service only | `AI_MOCK=true` by default; the key is a Secret |
+| `MONGODB_URI` | monolith only | Optional. The moderation log in MongoDB Atlas (Google Cloud); empty = console only. A Secret |
 
 **Health check:** every service answers `GET /health` with status `200` (body e.g. `{"status":"ok"}`)
 when it is up. Exception: the monolith's is `GET /api/health`, which also reports the database.
@@ -314,6 +315,7 @@ Every shelf route needs a token and works on **the signed-in user's own shelves*
 | `GET /api/admin/shelves?search=&limit=` | **Admin:** every user's shelves with their owners |
 | `PATCH /api/admin/shelves/{shelfId}` `{ name }` | **Admin:** rename any user's shelf (logged) |
 | `DELETE /api/admin/shelves/{shelfId}` | **Admin:** delete any user's shelf (logged) |
+| `GET /api/admin/moderation-log?limit=` | **Admin:** the moderation log, newest first (stored in MongoDB Atlas) |
 
 `status` is `wantToRead`, `reading` or `read`; `rating` is 1–5 or `null`.
 

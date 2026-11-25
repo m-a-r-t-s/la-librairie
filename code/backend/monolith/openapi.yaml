@@ -247,7 +247,7 @@ paths:
           $ref: '#/components/responses/UpstreamUnavailable'
 
   # ---------------------------------------------------------------
-  # # Bookshelf (owner: Martha)
+  # Bookshelf (owner: Martha)
   # ---------------------------------------------------------------
   /api/shelves:
     get:
@@ -752,13 +752,14 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
+
   /api/admin/shelves/{shelfId}:
     parameters:
       - $ref: '#/components/parameters/ShelfId'
     patch:
       tags: [Admin]
       summary: Rename any user's shelf (moderation)
-      description: The owner stays the same. The action is logged with the admin's username. Admins only.
+      description: The owner stays the same. The action is recorded in the moderation log with the admin's username. Admins only.
       operationId: adminRenameShelf
       security:
         - bearerAuth: []
@@ -793,7 +794,7 @@ paths:
     delete:
       tags: [Admin]
       summary: Delete any user's shelf (moderation)
-      description: The shelf's entries are deleted with it. The action is logged with the admin's username. Admins only.
+      description: The shelf's entries are deleted with it. The action is recorded in the moderation log with the admin's username. Admins only.
       operationId: adminDeleteShelf
       security:
         - bearerAuth: []
@@ -809,6 +810,51 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: No shelf found with ID 999 }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/admin/moderation-log:
+    get:
+      tags: [Admin]
+      summary: Read the moderation log (stored in MongoDB Atlas)
+      description: >
+        Every admin rename or delete of a shelf, newest first. Stored in a MongoDB Atlas cluster
+        hosted on Google Cloud. If MONGODB_URI is not set, actions are only logged to the console,
+        and this returns `stored: false` with an empty list. Admins only.
+      operationId: getModerationLog
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of entries to return
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: The newest moderation actions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stored: { type: boolean, description: false when MONGODB_URI is not set (nothing is stored) }
+                  entries:
+                    type: array
+                    items: { $ref: '#/components/schemas/ModerationLogEntry' }
+                required: [stored, entries]
+              example:
+                stored: true
+                entries:
+                  - { action: RENAME, shelfId: 3, owner: reader1, newName: Reading Group, admin: admin, at: '2026-11-24T23:35:45.310Z' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503':
+          description: MongoDB Atlas could not be reached (moderation itself still works)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: The moderation log is unavailable. Please try again later. }
         '500': { $ref: '#/components/responses/InternalError' }
 
 components:
@@ -896,6 +942,19 @@ components:
         name: { type: string, minLength: 1, maxLength: 100, description: 'Trimmed; unique among the user''s shelves' }
       required: [name]
       additionalProperties: false
+
+    ModerationLogEntry:
+      type: object
+      description: One admin action on a shelf, stored in MongoDB Atlas
+      properties:
+        action: { type: string, enum: [RENAME, DELETE] }
+        shelfId: { type: integer }
+        owner: { type: string, description: Username of the shelf's owner }
+        newName: { type: string, description: The new name (RENAME only) }
+        shelfName: { type: string, description: The deleted shelf's name (DELETE only) }
+        admin: { type: string, description: Username of the admin who did it }
+        at: { type: string, format: date-time }
+      required: [action, shelfId, owner, admin, at]
 
     AdminShelf:
       type: object
