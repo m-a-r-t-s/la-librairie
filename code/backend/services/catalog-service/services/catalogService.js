@@ -1,5 +1,6 @@
-// Catalog service: normalizes Open Library data and caches it in the books table
-// Other modules (e.g. add-to-shelf) should call getWorkById() instead of Open Library directly
+// Catalog service: normalizes Open Library data and caches it in the books table.
+// This service is the only writer of that table. Other services (e.g. the monolith's add-to-shelf)
+// call GET /api/books/{workId} instead of Open Library directly.
 const db = require('../db/pool');
 const openLibrary = require('./openLibraryClient');
 
@@ -94,15 +95,21 @@ async function getWorkDetails(workId) {
   return { book: withCoverUrl(book), source: 'openlibrary' };
 }
 
-// For other modules (e.g. add-to-shelf): returns the book, or null if it doesn't exist
-// After this resolves, the book is guaranteed to be in the books table
-async function getWorkById(workId) {
-  const details = await getWorkDetails(workId);
-  return details ? details.book : null;
+// Many works at once (GET /api/books?ids=...): one database query for the cached ones,
+// then Open Library for the rest (which also caches them).
+// Returns { books, missing }, with books in the order the IDs were given.
+async function getWorksByIds(workIds) {
+  const { rows } = await db.query('SELECT * FROM books WHERE work_id = ANY($1)', [workIds]);
+  const byId = new Map(rows.map((row) => [row.work_id, withCoverUrl(fromRow(row))]));
+
+  const uncached = workIds.filter((id) => !byId.has(id));
+  const fetched = await Promise.all(uncached.map((id) => getWorkDetails(id)));
+  uncached.forEach((id, i) => { if (fetched[i]) byId.set(id, fetched[i].book); });
+
+  return {
+    books: workIds.filter((id) => byId.has(id)).map((id) => byId.get(id)),
+    missing: workIds.filter((id) => !byId.has(id)),
+  };
 }
 
-// For other modules that join the books table themselves (e.g. history):
-// turns a row with books columns into the normalized Book shape, with coverUrl
-const bookFromRow = (row) => withCoverUrl(fromRow(row));
-
-module.exports = { searchBooks, getWorkDetails, getWorkById, bookFromRow };
+module.exports = { searchBooks, getWorkDetails, getWorksByIds };

@@ -2,7 +2,7 @@
 // handles HTTP requests and responses for /api/books.
 const catalogService = require('../services/catalogService');
 const { ApiError, asyncHandler } = require('../helpers/errors');
-const { parseSearchQuery, validateWorkId } = require('../helpers/catalogValidation');
+const { parseSearchQuery, validateWorkId, parseIdsQuery } = require('../helpers/catalogValidation');
 
 // GET /api/books/search?q=&author=&subject=&limit=
 const searchBooks = asyncHandler(async (req, res) => {
@@ -24,4 +24,12 @@ const getBook = asyncHandler(async (req, res) => {
   res.status(200).json(details.book);
 });
 
-module.exports = { searchBooks, getBook };
+// GET /api/books?ids=OL27448W,OL82563W (at most 50): many books in one request, e.g. for
+// GraphQL's DataLoader. Unknown IDs are listed in "missing" instead of failing the request.
+const getBooks = asyncHandler(async (req, res) => {
+  const ids = parseIdsQuery(req.query);
+  const { books, missing } = await catalogService.getWorksByIds(ids);
+  res.status(200).json({ books, missing });
+});
+
+module.exports = { searchBooks, getBook, getBooks };

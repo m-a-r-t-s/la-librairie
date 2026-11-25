@@ -4,8 +4,8 @@
 // and a shelf that belongs to someone else both return 404, so the API never reveals
 // which shelf IDs exist.
 const db = require('../db/pool');
-const catalogService = require('./catalogService');
-const { bookFromRow } = catalogService;
+const catalog = require('./catalogClient');
+const { bookFromRow } = catalog;
 const { ApiError } = require('../helpers/errors');
 const { STATUS_TO_DB, STATUS_FROM_DB } = require('../helpers/bookshelfValidation');
 
@@ -119,8 +119,9 @@ async function deleteShelf(userId, shelfId) {
 async function addBookToShelf(userId, shelfId, { workId, status, rating, notes }) {
   await getOwnedShelf(userId, shelfId);
 
-  // Cache first, then Open Library; guarantees the books row exists for the foreign key
-  const book = await catalogService.getWorkById(workId);
+  // Books table first, then the Catalog service (which caches the work); guarantees the
+  // books row exists for the foreign key
+  const book = await catalog.getWorkById(workId);
   if (!book) throw new ApiError(404, `No Open Library work found with ID ${workId}`);
 
   // Open Library may redirect a merged work to a new ID, so store the ID we actually cached

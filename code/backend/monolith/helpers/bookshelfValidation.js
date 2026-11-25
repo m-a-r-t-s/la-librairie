@@ -1,7 +1,7 @@
 // Bookshelf request validation helpers
 // Each throws an ApiError(400) with a clear message
 const { ApiError } = require('./errors');
-const { validateWorkId } = require('./catalogValidation');
+const { validateWorkId } = require('./workId');
 
 const MAX_INT = 2147483647;            // PostgreSQL INTEGER upper bound
 const MAX_NOTES_LENGTH = 5000;

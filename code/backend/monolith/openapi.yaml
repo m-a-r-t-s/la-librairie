@@ -4,9 +4,9 @@ info:
   version: 0.3.0
   description: >
     The monolith handles JWT authentication, users' shelves and reading history, and
-    admin moderation. Book search and details (the Catalog module, wrapping Open Library
-    with a PostgreSQL cache) are served here until the Catalog service is extracted.
-    Phase III specification.
+    admin moderation. Book search and details are served by the Catalog service (its own
+    openapi.yaml, Swagger UI at /api-docs on port 3002); adding a book to a shelf asks the
+    Catalog to cache it first. Phase III specification.
 servers:
   - url: http://localhost:3000
     description: Local development (Docker Compose)
@@ -18,8 +18,6 @@ tags:
     description: Service status
   - name: Auth
     description: Registration, login and JWT tokens used by every service
-  - name: Catalog
-    description: Book search and details, backed by Open Library with a PostgreSQL cache
   - name: Bookshelf
     description: Shelves and the books on them
   - name: History
@@ -137,114 +135,6 @@ paths:
   # ------------------------------------------------------------------------------------------------
   # Catalog (owner: Faiz; served by the monolith until the Catalog service is extracted)
   # ------------------------------------------------------------------------------------------------
-
-  /api/books/search:
-    get:
-      tags: [Catalog]
-      summary: Search for books
-      description: >
-        Searches Open Library and returns normalized results. At least one of
-        q, author, or subject is required. Results are cached in our database,
-        so adding a found book to a shelf usually needs no second Open Library call.
-      operationId: searchBooks
-      parameters:
-        - name: q
-          in: query
-          description: General search terms (title, keywords)
-          schema: { type: string, maxLength: 200 }
-          example: the hobbit
-        - name: author
-          in: query
-          description: Author name
-          schema: { type: string, maxLength: 200 }
-        - name: subject
-          in: query
-          description: Subject, e.g. fantasy
-          schema: { type: string, maxLength: 200 }
-        - name: limit
-          in: query
-          description: Maximum number of results
-          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
-      responses:
-        '200':
-          description: Normalized search results (may be an empty list)
-          headers:
-            X-Total-Count:
-              $ref: '#/components/headers/X-Total-Count'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SearchResponse'
-              example:
-                {
-                  "query": { "q": "hobbit", "limit": 2 },
-                  "count": 2,
-                  "results": [
-                    {
-                      "workId": "OL27482W",
-                      "title": "The Hobbit",
-                      "authors": ["J.R.R. Tolkien"],
-                      "coverId": 14627509,
-                      "subjects": ["Fantasy", "Arkenstone", "Battle of Five Armies", "invisibility", "thrushes", "eagles", "hobbits", "wizards", "dragons", "dwarves"],
-                      "firstPublishYear": 1937,
-                      "pageCount": 310,
-                      "coverUrl": "https://covers.openlibrary.org/b/id/14627509-M.jpg"
-                    },
-                    {
-                      "workId": "OL219602W",
-                      "title": "The Hobbit",
-                      "authors": ["Charles Dixon", "Sean Deming", "J.R.R. Tolkien"],
-                      "coverId": 8406766,
-                      "subjects": ["Middle Earth (Imaginary place)", "Comic books, strips", "Children's fiction", "Fantasy fiction"],
-                      "firstPublishYear": 1990,
-                      "pageCount": 144,
-                      "coverUrl": "https://covers.openlibrary.org/b/id/8406766-M.jpg"
-                    }
-                  ]
-                }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '503':
-          $ref: '#/components/responses/UpstreamUnavailable'
-
-  /api/books/{workId}:
-    get:
-      tags: [Catalog]
-      summary: Get a book's details
-      description: >
-        Returns one book from our cache, or fetches it from Open Library on a
-        cache miss and caches it. The X-Cache header shows which happened.
-      operationId: getBook
-      parameters:
-        - $ref: '#/components/parameters/WorkId'
-      responses:
-        '200':
-          description: The book's details
-          headers:
-            X-Cache:
-              description: HIT if served from our database, MISS if fetched from Open Library
-              schema: { type: string, enum: [HIT, MISS] }
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Book'
-              example:
-                {
-                  "workId": "OL45804W",
-                  "title": "Fantastic Mr Fox",
-                  "authors": ["Roald Dahl"],
-                  "coverId": 6498519,
-                  "subjects": ["Animals", "Hunger", "Open Library Staff Picks", "Juvenile fiction", "Children's stories, English", "Foxes", "Fiction", "Zorros", "Ficción juvenil", "Tunnels"],
-                  "firstPublishYear": null,
-                  "pageCount": null,
-                  "coverUrl": "https://covers.openlibrary.org/b/id/6498519-M.jpg"
-                }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/UpstreamUnavailable'
 
   # ---------------------------------------------------------------
   # Bookshelf (owner: Martha)
@@ -1026,27 +916,6 @@ components:
           description: Only when excludeShelved=true. Every work ID on any of the user's shelves.
           items: { type: string, pattern: '^OL[0-9]+W$' }
       required: [userId, filters, count, entries]
-
-    SearchResponse:
-      type: object
-      properties:
-        query:
-          type: object
-          description: The validated search parameters, with the default limit applied
-          properties:
-            q: { type: string }
-            author: { type: string }
-            subject: { type: string }
-            limit: { type: integer }
-          required: [limit]
-        count:
-          type: integer
-          minimum: 0
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/Book'
-      required: [query, count, results]
 
     User:
       type: object

@@ -25,6 +25,7 @@ kubectl create configmap db-init -n la-librairie --from-file=data/init/
 minikube image build -t la-librairie/monolith:dev code/backend/monolith
 minikube image build -t la-librairie/graphql-service:dev code/backend/services/graphql-service
 minikube image build -t la-librairie/gateway:dev code/backend/gateway
+minikube image build -t la-librairie/catalog-service:dev code/backend/services/catalog-service
 
 # Everything else
 kubectl apply -f deploy/k8s/local/

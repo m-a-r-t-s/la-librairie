@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "La LibrAIrie - Catalog",
-    "description": "GET /api/books/search and GET /api/books/{workId} (owner: Ljubica). Expects the sample data from data/init/002_seed.sql. Set baseUrl to the Render URL to test the deployed API.",
+    "description": "Catalog service: GET /api/books/search and GET /api/books/{workId} (owner: Faiz; extraction: Jacob). Expects the sample data from data/init/002_seed.sql. baseUrl defaults to the Catalog service in Docker Compose (http://localhost:3002); use http://localhost:8080 to go through the gateway.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -386,7 +386,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:3000"
+      "value": "http://localhost:3002"
     }
   ]
 }

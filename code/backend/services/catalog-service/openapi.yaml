@@ -1,0 +1,315 @@
+openapi: 3.1.0
+info:
+  title: La LibrAIrie Catalog service
+  version: 1.0.0
+  description: >
+    Book search and details from Open Library, normalized into one Book format and cached in
+    PostgreSQL. The Catalog is the only service that writes to the books table; the monolith
+    only reads it (docs/contracts.md, section 5). Phase III specification.
+servers:
+  - url: http://localhost:3002
+    description: Local development, Catalog service directly (Docker Compose)
+  - url: http://localhost:8080
+    description: Local development, through the API gateway
+
+tags:
+  - name: Health
+    description: Service status
+  - name: Catalog
+    description: Book search and details, backed by Open Library with a PostgreSQL cache
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service status
+      description: 200 when the service is up and can reach the database, 503 otherwise.
+      operationId: getCatalogHealth
+      responses:
+        '200':
+          description: The service and its database are up
+          content:
+            application/json:
+              example: { status: ok, service: catalog, database: connected }
+        '503':
+          description: The database is unreachable
+          content:
+            application/json:
+              example: { status: error, service: catalog, database: unreachable }
+
+  /api/books:
+    get:
+      tags: [Catalog]
+      summary: Many books in one request
+      description: >
+        Returns the books for up to 50 work IDs, in the order given (duplicates are ignored).
+        Cached books come from one database query; the rest are fetched from Open Library and
+        cached. IDs that Open Library does not know are listed in missing instead of failing
+        the request. Used by GraphQL's DataLoader to load every book on a page at once.
+      operationId: getBooksByIds
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Comma-separated Open Library work IDs, at most 50
+          schema: { type: string }
+          example: OL27448W,OL82563W
+      responses:
+        '200':
+          description: The books found, and the IDs that were not
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  books:
+                    type: array
+                    items: { $ref: '#/components/schemas/Book' }
+                  missing:
+                    type: array
+                    items: { type: string }
+                required: [books, missing]
+              example:
+                books:
+                  - { workId: OL27448W, title: The Lord of the Rings, authors: [J.R.R. Tolkien], coverId: 14625765, coverUrl: 'https://covers.openlibrary.org/b/id/14625765-M.jpg', subjects: [Fantasy, Adventure], firstPublishYear: 1954, pageCount: 1178 }
+                missing: [OL999999999W]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/UpstreamUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+
+  /api/books/search:
+    get:
+      tags: [Catalog]
+      summary: Search for books
+      description: >
+        Searches Open Library and returns normalized results. At least one of
+        q, author, or subject is required. Results are cached in our database,
+        so adding a found book to a shelf usually needs no second Open Library call.
+      operationId: searchBooks
+      parameters:
+        - name: q
+          in: query
+          description: General search terms (title, keywords)
+          schema: { type: string, maxLength: 200 }
+          example: the hobbit
+        - name: author
+          in: query
+          description: Author name
+          schema: { type: string, maxLength: 200 }
+        - name: subject
+          in: query
+          description: Subject, e.g. fantasy
+          schema: { type: string, maxLength: 200 }
+        - name: limit
+          in: query
+          description: Maximum number of results
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        '200':
+          description: Normalized search results (may be an empty list)
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+              example:
+                {
+                  "query": { "q": "hobbit", "limit": 2 },
+                  "count": 2,
+                  "results": [
+                    {
+                      "workId": "OL27482W",
+                      "title": "The Hobbit",
+                      "authors": ["J.R.R. Tolkien"],
+                      "coverId": 14627509,
+                      "subjects": ["Fantasy", "Arkenstone", "Battle of Five Armies", "invisibility", "thrushes", "eagles", "hobbits", "wizards", "dragons", "dwarves"],
+                      "firstPublishYear": 1937,
+                      "pageCount": 310,
+                      "coverUrl": "https://covers.openlibrary.org/b/id/14627509-M.jpg"
+                    },
+                    {
+                      "workId": "OL219602W",
+                      "title": "The Hobbit",
+                      "authors": ["Charles Dixon", "Sean Deming", "J.R.R. Tolkien"],
+                      "coverId": 8406766,
+                      "subjects": ["Middle Earth (Imaginary place)", "Comic books, strips", "Children's fiction", "Fantasy fiction"],
+                      "firstPublishYear": 1990,
+                      "pageCount": 144,
+                      "coverUrl": "https://covers.openlibrary.org/b/id/8406766-M.jpg"
+                    }
+                  ]
+                }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/UpstreamUnavailable'
+
+  /api/books/{workId}:
+    get:
+      tags: [Catalog]
+      summary: Get a book's details
+      description: >
+        Returns one book from our cache, or fetches it from Open Library on a
+        cache miss and caches it. The X-Cache header shows which happened.
+      operationId: getBook
+      parameters:
+        - $ref: '#/components/parameters/WorkId'
+      responses:
+        '200':
+          description: The book's details
+          headers:
+            X-Cache:
+              description: HIT if served from our database, MISS if fetched from Open Library
+              schema: { type: string, enum: [HIT, MISS] }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+              example:
+                {
+                  "workId": "OL45804W",
+                  "title": "Fantastic Mr Fox",
+                  "authors": ["Roald Dahl"],
+                  "coverId": 6498519,
+                  "subjects": ["Animals", "Hunger", "Open Library Staff Picks", "Juvenile fiction", "Children's stories, English", "Foxes", "Fiction", "Zorros", "Ficción juvenil", "Tunnels"],
+                  "firstPublishYear": null,
+                  "pageCount": null,
+                  "coverUrl": "https://covers.openlibrary.org/b/id/6498519-M.jpg"
+                }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/UpstreamUnavailable'
+
+components:
+  parameters:
+    WorkId:
+      name: workId
+      in: path
+      required: true
+      description: Open Library work ID
+      schema:
+        type: string
+        pattern: '^OL[0-9]+W$'
+      example: OL27448W
+  headers:
+    X-Total-Count:
+      description: Number of items returned
+      schema: { type: integer, minimum: 0 }
+
+  schemas:
+    Book:
+      type: object
+      description: A book, normalized from Open Library. Missing metadata uses safe defaults.
+      properties:
+        workId:
+          type: string
+          pattern: '^OL[0-9]+W$'
+          description: Open Library work ID
+        title:
+          type: string
+          description: Book title ("Untitled" if missing)
+        authors:
+          type: array
+          items: { type: string }
+          description: Author names (empty list if unknown)
+        coverId:
+          type: [integer, 'null']
+          description: Open Library cover ID, or null if there is no cover
+        coverUrl:
+          type: [string, 'null']
+          format: uri
+          description: Medium-size cover image URL, or null if there is no cover
+        subjects:
+          type: array
+          items: { type: string }
+          maxItems: 10
+        firstPublishYear:
+          type: [integer, 'null']
+        pageCount:
+          type: [integer, 'null']
+          minimum: 1
+      required: [workId, title, authors, coverId, coverUrl, subjects, firstPublishYear, pageCount]
+
+    SearchResponse:
+      type: object
+      properties:
+        query:
+          type: object
+          description: The validated search parameters, with the default limit applied
+          properties:
+            q: { type: string }
+            author: { type: string }
+            subject: { type: string }
+            limit: { type: integer }
+          required: [limit]
+        count:
+          type: integer
+          minimum: 0
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Book'
+      required: [query, count, results]
+
+    Error:
+      type: object
+      description: Every error response uses this shape.
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+        details:
+          type: array
+          items: { type: string }
+          description: Optional list of specific problems
+      required: [error]
+
+  responses:
+    BadRequest:
+      description: The request is invalid (bad parameters, body, or ID format)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            missingTerms:
+              summary: Search with no terms
+              value: { error: 'Provide at least one of: q, author, subject' }
+            unknownParameter:
+              summary: Unknown query parameter
+              value:
+                error: 'Unknown query parameter(s): foo'
+                details: ['Allowed parameters: q, author, subject, limit']
+            invalidWorkId:
+              summary: Malformed work ID
+              value: { error: 'workId must be an Open Library work ID, e.g. OL27448W' }
+    NotFound:
+      description: The requested resource does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { error: 'No Open Library work found with ID OL999999999W' }
+    UpstreamUnavailable:
+      description: Open Library could not be reached or returned an error. Cached books still work.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { error: 'Open Library is unavailable. Please try again later.' }
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { error: 'Internal server error' }

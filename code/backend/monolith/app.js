@@ -33,7 +33,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(spec));
 // Module routes
 // Add each route as it is built
 app.use('/api/auth', require('./routes/auth'));
-app.use('/api/books', require('./routes/catalog'));
+// /api/books moved to the Catalog service (code/backend/services/catalog-service)
 app.use('/api', require('./routes/bookshelf'));
 app.use('/api', require('./routes/history'));
 app.use('/api/admin', require('./routes/admin'));
