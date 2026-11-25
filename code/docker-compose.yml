@@ -142,15 +142,22 @@ services:
 
   # AI picks and the user's decisions. Owner: Jacob
   recommendation-service:
-    profiles: [planned]
     build: ./backend/services/recommendation-service
     environment:
       <<: [*jwt, *database]
       PORT: 3000
+      MONOLITH_URL: http://monolith:3000       # accepting a pick adds the book to a shelf
+      CATALOG_URL: http://catalog-service:3000 # book details for each recommendation
     ports:
       - "3003:3000"
     depends_on:
       db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     restart: unless-stopped
 
   # Per-user reading statistics. Owner: Faiz
