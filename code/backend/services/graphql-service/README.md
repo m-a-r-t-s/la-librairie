@@ -79,7 +79,7 @@ mutation Add($input: AddToShelfInput!) {
 | `PORT` | `4000` | Listening port (`3000` in Compose and Kubernetes) |
 | `MONOLITH_URL` | `http://localhost:3000` | Shelves API |
 | `CATALOG_URL` | `http://localhost:3000` | Book details (the monolith until the Catalog is extracted) |
-| `CATALOG_BATCH` | `false` | `true` once the Catalog has `GET /api/books?ids=...` |
+| `CATALOG_BATCH` | `false` | `true`: all books on a page in one `GET /api/books?ids=...` call (set in Compose and Kubernetes) |
 | `UPSTREAM_TIMEOUT_MS` | `7000` | Timeout for each REST call (the Catalog's fallback can take about 6 s) |
 | `GRAPHQL_MAX_DEPTH` | `6` | Depth limit |
 | `JWT_SECRET` | none | Same secret as the monolith (from `.env` or the Kubernetes Secret) |
