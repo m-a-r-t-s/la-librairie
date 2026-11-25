@@ -49,6 +49,7 @@ services:
     environment:
       <<: [*jwt, *database]
       PORT: 3000
+      MONGODB_URI: ${MONGODB_URI:-}
     ports:
       - "3000:3000"
     depends_on:
