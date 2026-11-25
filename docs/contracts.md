@@ -241,20 +241,28 @@ needs a token and works on **the signed-in user's own** recommendations (404 for
   "id": 7, "workId": "OL8400950W", "book": { "workId": "OL8400950W", "title": "The Blade Itself", "...": "Book fields" },
   "request": "Something like The Lord of the Rings but shorter",
   "explanation": "Shares the \"Fantasy\" subject with The Lord of the Rings, which you rated 5/5.",
-  "status": "proposed", "createdAt": "2026-11-23T19:05:00.000Z"
+  "status": "rejected", "reason": "notNow",
+  "createdAt": "2026-11-23T19:05:00.000Z", "decidedAt": "2026-11-23T19:07:12.000Z"
 }
 ```
 
 `book` comes from the Catalog's batch endpoint (`GET /api/books?ids=`), one call per list.
+`reason` is `notInterested` or `notNow` for a rejected recommendation, otherwise `null`;
+`decidedAt` is when it was accepted or rejected, otherwise `null`.
 
 | Endpoint | Purpose | Response |
 |---|---|---|
 | `GET /api/recommendations?status=proposed` | My recommendations, newest first. `status` is optional: `proposed`, `accepted` or `rejected` | **200** `{ recommendations: [Recommendation] }` |
-| `PATCH /api/recommendations/{id}` `{ "status": "accepted", "shelfId": 3 }` or `{ "status": "rejected" }` | Accept: adds the book to my shelf through the monolith (`POST /api/shelves/{shelfId}/books`, with my token, status `wantToRead`). Reject: only records the decision | **200** the updated Recommendation. **400** bad body; **404** not mine; **409** already accepted or rejected. If the monolith refuses the add (shelf not mine: 404; book already on that shelf: 409), that error is returned and the recommendation stays `proposed`, so I can choose another shelf |
+| `PATCH /api/recommendations/{id}` `{ "status": "accepted", "shelfId": 3 }` or `{ "status": "rejected", "reason": "notNow" }` | Accept: adds the book to my shelf through the monolith (`POST /api/shelves/{shelfId}/books`, with my token, status `wantToRead`). Reject: only records the decision; `reason` is `notInterested` (the default) or `notNow` | **200** the updated Recommendation. **400** bad body; **404** not mine; **409** already accepted or rejected. If the monolith refuses the add (shelf not mine: 404; book already on that shelf: 409), that error is returned and the recommendation stays `proposed`, so I can choose another shelf |
 | `POST /internal/recommendations` `{ request, picks: [{ workId, explanation }] }` | **Internal, ai-service only** (never routed by the gateway). Saves verified picks as `proposed`, for the user in the forwarded token | **201** `{ recommendations: [Recommendation] }` |
 
 This replaces the earlier `POST /api/recommendations/{id}/accept` and `/reject` proposal: `PATCH`
 updates the recommendation's status, as documented in Weekly Report 2.
+
+**Rejected books and future picks** (the concierge, ai-service): a book rejected as
+`notInterested` is never suggested to that user again; one rejected as `notNow` is not suggested
+for 14 days after `decidedAt`. Rows are never deleted, so every suggestion and decision stays on
+record. Accepted and rejected recommendations can't be changed again (409).
 
 ### Reading Stats service (Faiz)
 
