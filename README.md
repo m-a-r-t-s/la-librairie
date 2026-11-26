@@ -205,6 +205,7 @@ port 3000. Other services work the same way, e.g. `npm run dev -w backend/servic
   npx newman run tests/admin.postman_collection.json
   npx newman run tests/history.postman_collection.json
   ```
+  - **Clean-clone check:** `scripts/check-clean-clone.sh` clones `main` (or a branch: `scripts/check-clean-clone.sh <branch>`), starts the stack with only the `.env.example` defaults, runs every collection, and removes everything again. Stop your own stack first.
 
   The shelves, GraphQL and admin collections create their own data and delete it at the end, so
   they can be run repeatedly. The collections use a `baseUrl` variable; to test another server, add
@@ -323,6 +324,8 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `4-render-search-raw.png`: the same search opened directly in a browser, showing the raw JSON response
 - `5-atlas-cluster-google-cloud.png`: the MongoDB Atlas cluster, hosted on Google Cloud
 - `6-atlas-moderation-log.png`: moderation actions stored in Atlas
+- `7-minikube-pods-and-services.png`: the whole system on minikube, 13 pods ready; only the frontend is exposed (NodePort)
+- `8-minikube-app-my-shelves.png`: the app through minikube, My Shelves loaded
 
 **API tests** (`tests/results/`)
 - `newman-catalog.png`: Newman run against the deployed API on Render (Phase II)
