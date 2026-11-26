@@ -142,6 +142,14 @@ test('details add the description (cleaned) and the Wikipedia author summary', a
   assert.deepEqual(book.authorSummary, { name: 'Roald Dahl', extract: 'Roald Dahl was a British author of popular children\'s literature.', wikipediaUrl: 'https://en.wikipedia.org/wiki/Roald_Dahl' });
 });
 
+test('descriptions drop Open Library\'s "---" section and Markdown', () => {
+  const { descriptionOf } = require('../services/openLibraryClient');
+  const work = { description: { value: 'The **One Ring** must be destroyed.\r\n\r\n---\r\n\r\n**Contains**\r\n\r\n- The Two Towers\r\n- [Part 2](https://openlibrary.org/works/OL1W)' } };
+  assert.equal(descriptionOf(work), 'The One Ring must be destroyed.');
+  assert.equal(descriptionOf({ description: 'A [linked](https://x.org) word.' }), 'A linked word.');
+  assert.equal(descriptionOf({ description: '   ' }), null);
+});
+
 test('details fill a missing description and page count from Google Books, and save the page count', async () => {
   const { book } = await service().getBookDetails('OL1W');
   assert.equal(book.description, 'A desert planet.');

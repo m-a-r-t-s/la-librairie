@@ -60,13 +60,15 @@ const MAX_DESCRIPTION = 2000;
 
 /**
  * A work's description as plain text, or null. Open Library stores it as a string or { value },
- * often in Markdown with a "----------" section of links after it, which is dropped here.
+ * often in Markdown, with a section after a "---" line (sources, "Contains" lists of other
+ * works), which is dropped here.
  */
 function descriptionOf(work) {
   const raw = typeof work?.description === 'string' ? work.description : work?.description?.value;
   if (typeof raw !== 'string') return null;
   const text = raw
-    .split(/\r?\n-{5,}/)[0]                          // drop the trailing "----------" links section
+    .split(/\r?\n[ \t]*-{3,}[ \t]*(?:\r?\n|$)/)[0]  // drop everything after a "---" line
+    .replace(/\*\*([^*]+)\*\*/g, '$1')               // **bold** -> bold
     .replace(/^\s*\[\d+\]:\s*\S+\s*$/gm, '')        // reference-style link definitions
     .replace(/\[([^\]]+)\]\[\d+\]/g, '$1')           // [text][1] -> text
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')         // [text](url) -> text
