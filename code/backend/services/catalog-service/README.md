@@ -12,13 +12,40 @@ Full details in [`openapi.yaml`](openapi.yaml), served with Swagger UI at `/api-
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | 200 when the service and its database are up, 503 otherwise |
-| GET | `/api/books/search?q=&author=&subject=&limit=` | Search Open Library; normalized results, each cached (`limit` 1–50, default 10) |
-| GET | `/api/books/{workId}` | One book: from the cache, or fetched and cached (`X-Cache: HIT/MISS`); 404 if unknown |
+| GET | `/api/books/search?q=&author=&subject=&limit=` | Search Open Library, or Google Books if it's down (`source`, `X-Source`); normalized results, each cached (`limit` 1–50, default 10) |
+| GET | `/api/books/{workId}` | One book: from the cache, or fetched and cached (`X-Cache: HIT/MISS`), plus `description` and `authorSummary`; 404 if unknown |
 | GET | `/api/books?ids=OL27448W,OL82563W` | Up to 50 books in one request: `{ books, missing }`, in the order given (used by GraphQL's DataLoader) |
 
 All three book endpoints are public (no token), as in the gateway's routes. Errors use the
-shared `{ error, details? }` format: 400 invalid input, 404 unknown work, 503 Open Library
-unavailable.
+shared `{ error, details? }` format: 400 invalid input, 404 unknown work, 503 / 504 Open Library
+down / timed out for a book we don't have yet, 502 / 504 search failed on both Open Library and
+Google Books.
+
+## External APIs: timeouts and fallbacks
+
+As agreed in docs/contracts.md, section 5:
+
+| API | Timeout | Retry | If it fails |
+|---|---|---|---|
+| Open Library | 3 s | once, after 300 ms, only on 5xx or network errors | search falls back to Google Books |
+| Google Books | 3 s | none | search: 502 / 504; details: the extras stay null |
+| Wikipedia (author summary) | 2 s | once | `authorSummary: null` |
+
+- **Search fallback.** Google Books has no Open Library work IDs. A fallback result that matches a
+  book in our cache (same title and author) comes back as that cached book; the others have
+  `workId` and `coverId` null and `source: "googlebooks"`, so the page can show them but not
+  add them to a shelf until Open Library is back.
+- **Details extras** (`GET /api/books/{workId}` only): `description` from Open Library, else
+  Google Books; `pageCount` filled in from Google Books when Open Library has none (works carry
+  no page count), and saved to the cache, which helps Reading Stats; `authorSummary` from
+  Wikipedia for the first author, only if the page is about a writer. They are looked up in
+  parallel, the whole request stays under about 6.5 s, and they never fail it: what fails or
+  runs late is just null. They are remembered for 6 hours (1 minute after a failure).
+- **Batch and search** don't add the extras, so GraphQL's page loads stay fast.
+
+Settings (all optional): `GOOGLE_BOOKS_API_KEY` raises Google's daily quota (it works without one).
+`OPEN_LIBRARY_URL`, `GOOGLE_BOOKS_URL` and `WIKIPEDIA_URL` change where each API is; point
+`OPEN_LIBRARY_URL` at an address that doesn't answer to demo the Google Books fallback.
 
 ## Run it
 
@@ -36,7 +63,12 @@ npm start                 # http://localhost:3002
 
 ## Tests
 
-`tests/catalog.postman_collection.json` (repo root):
+`npm test` (Node's built-in test runner, with stand-ins for Open Library, Google Books and
+Wikipedia and an in-memory books table; no internet or database needed): the Open Library retry
+and timeout rules, the Google Books search fallback (with cached work IDs kept), descriptions,
+page counts and author summaries in details, and failures that leave the extras null.
+
+Postman collection against the running service, `tests/catalog.postman_collection.json` (repo root):
 
 ```
 npx newman run tests/catalog.postman_collection.json
@@ -44,8 +76,3 @@ npx newman run tests/catalog.postman_collection.json
 
 It runs against http://localhost:3002 by default; add `--env-var baseUrl=http://localhost:8080`
 to go through the gateway.
-
-## Planned (Faiz)
-
-Google Books as a fallback when Open Library is down, Wikipedia author summaries on the details
-endpoint, and the timeouts and retries agreed in docs/contracts.md, section 5.
