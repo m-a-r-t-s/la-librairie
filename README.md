@@ -24,7 +24,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | Recommendation service | [`code/backend/services/recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Jacob | Planned |
 | Reading Stats service | [`code/backend/services/reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
 | Metrics service | [`code/backend/services/metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
-| Frontend | [`code/frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | My Shelves page ready; app shell planned |
+| Frontend | [`code/frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | Running: app shell, login, routes; My Shelves page; other pages are placeholders |
 
 **Owners:** update your row's Status when your service runs in Compose.
 
@@ -50,7 +50,7 @@ la-librairie/
 │   │       ├── metrics-service/         Request and AI usage metrics
 │   │       ├── reading-stats-service/   Per-user reading statistics
 │   │       └── recommendation-service/  AI picks and the user's decisions (planned)
-│   └── frontend/             React app (src/pages/MyShelves.jsx is ready; app shell planned)
+│   └── frontend/             React app: app shell, login, one page per route
 ├── data/
 │   ├── init/                 Schema (001), sample data (002), auth columns and dev logins (003)
 │   └── tests/                invalid_samples.sql: inserts the constraints must reject
@@ -108,6 +108,7 @@ docker compose down -v           # stop AND delete the database (schema and samp
 
 | URL | What |
 |---|---|
+| http://localhost:8081 | **The app** (log in as reader1 / reader1-password) |
 | http://localhost:8080 | **API gateway**: the single entry point (`/api/...`, `/graphql`) |
 | http://localhost:8080/graphql | GraphQL (GraphiQL in a browser) |
 | http://localhost:3000/api-docs | Swagger UI for the monolith |
@@ -117,8 +118,8 @@ docker compose down -v           # stop AND delete the database (schema and samp
 Every service listens on port 3000 inside Docker and reaches the others by service name, e.g.
 `http://monolith:3000`. Host ports are only for testing a service directly.
 
-**Planned services** (Recommendation, Reading Stats, Metrics, frontend) are already in
-`docker-compose.yml` but marked `profiles: [planned]`, so `docker compose up` skips them.
+The planned **Recommendation** service is already in `docker-compose.yml` but marked
+`profiles: [planned]`, so `docker compose up` skips it.
 Owners: when your service has a Dockerfile, a `.dockerignore` and `GET /health`, delete its
 `profiles` line (see `docs/contracts.md`, section 1).
 
@@ -277,7 +278,7 @@ empty list; an invalid user ID or filter returns 400 with details.
 
 Through the gateway at http://localhost:8080/graphql (or http://localhost:4000/graphql directly).
 One `myShelves` query loads the whole My Shelves page: shelves and entries from the monolith, book
-details from the Catalog, with DataLoader fetching each book once. Queries are limited to 6 levels
+details from the Catalog, with DataLoader loading all the page's books in one batch request. Queries are limited to 6 levels
 deep, every mutation is protected by role (`USER`/`ADMIN`), and admins can moderate any shelf
 (`allShelves`, `moderateShelf`). Shelf queries need a token: in GraphiQL, add
 `{ "Authorization": "Bearer <token>" }` in the **Headers** tab. Schema:
@@ -301,6 +302,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
 ## External services and credentials
 
 - **Open Library** (book search and details): a public API that needs **no API key or login**.
+- **Google Books** (search fallback, descriptions, page counts) and Wikipedia (author summaries): public APIs, no key needed. `GOOGLE_BOOKS_API_KEY` (optional, in `code/.env`) raises Google's daily quota.
 - **PostgreSQL**: credentials come from environment variables, never from the code. Locally, copy
   the `.env.example` files as shown above and choose your own values. On Render, `DATABASE_URL` is
   set in the service's environment settings. `.env` files are git-ignored and never committed.

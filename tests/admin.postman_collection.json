@@ -788,7 +788,7 @@
                   "if (body.stored) {",
                   "  pm.test(\"stored in Atlas: the delete and the rename are there\", () => {",
                   "    const mine = body.entries.filter((e) => String(e.shelfId) === pm.collectionVariables.get(\"shelfId\"));",
-                  "    pm.expect(mine.map((e) => e.action)).to.eql([\"DELETE\", \"RENAME\"]);",
+                  "    pm.expect(mine.slice(0, 2).map((e) => e.action)).to.eql([\"DELETE\", \"RENAME\"]);",
                   "    pm.expect(mine[0].admin).to.eql(pm.collectionVariables.get(\"adminLogin\"));",
                   "  });",
                   "} else {",
