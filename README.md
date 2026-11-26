@@ -22,8 +22,8 @@ Each service has its own folder and README with its setup, configuration, and te
 | AI service | [`code/backend/services/ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Skeleton: concierge works in mock mode |
 | Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia); the only writer of the books cache | Faiz (extraction: Jacob) | Running: search, details, batch lookup (Open Library); Google Books and Wikipedia planned |
 | Recommendation service | [`code/backend/services/recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Jacob | Planned |
-| Reading Stats service | [`code/backend/services/reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics | Faiz | Planned |
-| Metrics service | [`code/backend/services/metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard | Faiz | Planned |
+| Reading Stats service | [`code/backend/services/reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
+| Metrics service | [`code/backend/services/metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
 | Frontend | [`code/frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | My Shelves page ready; app shell planned |
 
 **Owners:** update your row's Status when your service runs in Compose.
@@ -47,8 +47,8 @@ la-librairie/
 │   │       ├── ai-service/              AI Reading Concierge and My Reading Year
 │   │       ├── catalog-service/         Book search and details (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── graphql-service/         GraphQL API for My Shelves
-│   │       ├── metrics-service/         Request and AI usage metrics (planned)
-│   │       ├── reading-stats-service/   Per-user reading statistics (planned)
+│   │       ├── metrics-service/         Request and AI usage metrics
+│   │       ├── reading-stats-service/   Per-user reading statistics
 │   │       └── recommendation-service/  AI picks and the user's decisions (planned)
 │   └── frontend/             React app (src/pages/MyShelves.jsx is ready; app shell planned)
 ├── data/
