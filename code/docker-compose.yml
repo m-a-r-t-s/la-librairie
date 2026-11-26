@@ -154,9 +154,8 @@ services:
       db: { condition: service_healthy }
     restart: unless-stopped
 
-  # Per-user reading statistics. Owner: Faiz
+  # Per-user reading statistics, from the monolith's history; saved My Reading Year. Owner: Faiz
   reading-stats-service:
-    profiles: [planned]
     build: ./backend/services/reading-stats-service
     environment:
       <<: *jwt
@@ -166,9 +165,8 @@ services:
       - "3004:3000"
     restart: unless-stopped
 
-  # Request and AI usage metrics for the dashboard. Owner: Faiz
+  # Request and AI usage metrics for the dashboard, kept in memory (no database). Owner: Faiz
   metrics-service:
-    profiles: [planned]
     build: ./backend/services/metrics-service
     environment:
       <<: *jwt

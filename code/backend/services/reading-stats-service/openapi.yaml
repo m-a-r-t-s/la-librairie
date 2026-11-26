@@ -1,0 +1,203 @@
+openapi: 3.1.0
+info:
+  title: La LibrAIrie Reading Stats service
+  version: 1.0.0
+  description: >
+    Per-user reading statistics, computed from the monolith's reading history, and the saved
+    My Reading Year result used by the AI service as a cache (docs/contracts.md, section 6).
+    Every endpoint needs a token, and the user always comes from the token. Phase III specification.
+servers:
+  - url: http://localhost:3004
+    description: Local development, Reading Stats service directly (Docker Compose)
+  - url: http://localhost:8080
+    description: Local development, through the API gateway
+
+tags:
+  - name: Health
+    description: Service status
+  - name: Stats
+    description: The signed-in user's reading statistics
+  - name: Reading Year
+    description: The saved My Reading Year (written and read by the AI service)
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service status
+      operationId: getStatsHealth
+      security: []
+      responses:
+        '200':
+          description: The service is up
+          content:
+            application/json:
+              example: { status: ok, service: reading-stats, savedReadingYears: 3 }
+
+  /api/stats/me:
+    get:
+      tags: [Stats]
+      summary: My reading statistics for a year
+      description: >
+        Counts the books on my shelves with status "read" whose entry was last updated in that
+        year (UTC). A book on several shelves counts once. pagesRead only adds books whose page
+        count is known; averageRating only uses rated books (null if none).
+      operationId: getMyStats
+      parameters:
+        - $ref: '#/components/parameters/Year'
+      responses:
+        '200':
+          description: The statistics
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stats' }
+              example:
+                year: 2026
+                booksRead: 3
+                pagesRead: 1680
+                averageRating: 4.67
+                topSubjects: [{ subject: Fantasy, count: 2 }, { subject: Science fiction, count: 1 }]
+                monthly:
+                  - { month: 1, booksRead: 0, pagesRead: 0 }
+                  - { month: 2, booksRead: 1, pagesRead: 412 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        '503': { $ref: '#/components/responses/Upstream' }
+        '504': { $ref: '#/components/responses/Upstream' }
+
+  /api/stats/me/reading-year:
+    get:
+      tags: [Reading Year]
+      summary: My saved My Reading Year
+      operationId: getMyReadingYear
+      parameters:
+        - $ref: '#/components/parameters/Year'
+      responses:
+        '200':
+          description: The saved result, exactly as it was saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadingYear' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Nothing saved for that year yet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: No saved My Reading Year for 2026 yet }
+    put:
+      tags: [Reading Year]
+      summary: Save My Reading Year (called by the AI service with my token)
+      description: >
+        Replaces any saved result for that year. Kept in memory: after a restart the AI service
+        simply generates it again.
+      operationId: putMyReadingYear
+      parameters:
+        - $ref: '#/components/parameters/Year'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadingYear' }
+      responses:
+        '200':
+          description: The saved result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadingYear' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    Year:
+      name: year
+      in: query
+      description: A year from 2000 to the current year (default the current year)
+      schema: { type: integer, minimum: 2000 }
+      example: 2026
+
+  responses:
+    BadRequest:
+      description: Invalid query or body; details lists each problem
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: Invalid query parameters, details: ['year must be a whole year from 2000 to 2026'] }
+    Unauthorized:
+      description: Token missing, invalid or expired
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Upstream:
+      description: The monolith's reading history failed (502), is down (503) or timed out (504)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        details: { type: array, items: { type: string } }
+
+    Stats:
+      type: object
+      required: [year, booksRead, pagesRead, averageRating, topSubjects, monthly]
+      properties:
+        year: { type: integer }
+        booksRead: { type: integer, minimum: 0 }
+        pagesRead: { type: integer, minimum: 0 }
+        averageRating: { type: [number, 'null'], minimum: 1, maximum: 5 }
+        topSubjects:
+          type: array
+          description: The 5 most common subjects among the books read
+          items:
+            type: object
+            properties:
+              subject: { type: string }
+              count: { type: integer }
+        monthly:
+          type: array
+          description: Always 12 items, January (1) to December (12)
+          items:
+            type: object
+            properties:
+              month: { type: integer, minimum: 1, maximum: 12 }
+              booksRead: { type: integer }
+              pagesRead: { type: integer }
+
+    ReadingYear:
+      type: object
+      description: >
+        The AI service's My Reading Year response (contracts section 6), stored as given.
+        If it has a year, it must match the query's year.
+      additionalProperties: true
+      properties:
+        year: { type: integer }
+        stats:
+          type: object
+          properties:
+            booksRead: { type: integer }
+            pagesRead: { type: integer }
+            averageRating: { type: [number, 'null'] }
+        headline: { type: string }
+        topSubjects: { type: array, items: { type: string } }
+        favoriteBook:
+          type: object
+          properties:
+            workId: { type: string }
+            title: { type: string }
+            why: { type: string }
+        highlights: { type: array, items: { type: string } }
+        suggestionForNextYear: { type: string }
