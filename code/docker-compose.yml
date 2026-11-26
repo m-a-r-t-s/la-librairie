@@ -177,10 +177,14 @@ services:
       - "3005:3000"
     restart: unless-stopped
 
-  # React app served by NGINX; /api and /graphql go to the gateway. Owner: Faiz (shell)
+  # React app served by NGINX; /api, /graphql and /api-docs go to the gateway. Owner: Faiz (shell)
+  # Open http://localhost:8081 (GET /health answers 200)
   frontend:
-    profiles: [planned]
     build: ./frontend
+    environment:
+      GATEWAY_URL: http://gateway:3000
+    depends_on:
+      - gateway
     ports:
       - "8081:80"
     restart: unless-stopped

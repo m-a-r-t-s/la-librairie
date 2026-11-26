@@ -3,7 +3,8 @@
   "private": true,
   "workspaces": [
     "backend/monolith",
-    "backend/services/*"
+    "backend/services/*",
+    "frontend"
   ],
   "scripts": {
     "start:docker": "docker compose up --build"
