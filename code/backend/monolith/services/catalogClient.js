@@ -28,13 +28,16 @@ const catalogUnavailable = (message) =>
 
 // Returns the book, or null if Open Library has no such work.
 // After this resolves with a book, that book is in the books table.
+// Uses the batch endpoint (GET /api/books?ids=...) with one ID: it caches the book like the
+// details endpoint, but skips the details-only extras (description, Wikipedia summary), so
+// adding a new book to a shelf stays fast.
 async function getWorkById(workId) {
   const { rows } = await db.query('SELECT * FROM books WHERE work_id = $1', [workId]);
   if (rows[0]) return bookFromRow(rows[0]);
 
   let response;
   try {
-    response = await fetch(`${CATALOG_URL}/api/books/${encodeURIComponent(workId)}`, {
+    response = await fetch(`${CATALOG_URL}/api/books?ids=${encodeURIComponent(workId)}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
@@ -42,14 +45,17 @@ async function getWorkById(workId) {
     throw catalogUnavailable();
   }
 
-  if (response.status === 404) return null;
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     console.error(`Catalog returned ${response.status} for ${workId}:`, body?.error);
-    // Open Library being down reaches us as the Catalog's 503: pass its message on
-    throw response.status === 503 ? catalogUnavailable(body?.error) : new ApiError(502, 'The catalog returned an unexpected error');
+    // Open Library down (503) or too slow (504) reaches us through the Catalog: pass its message on
+    if (response.status === 503 || response.status === 504) throw catalogUnavailable(body?.error);
+    throw new ApiError(502, 'The catalog returned an unexpected error');
   }
-  return response.json();
+
+  const body = await response.json().catch(() => null);
+  if (!body || !Array.isArray(body.books)) throw new ApiError(502, 'The catalog returned an unexpected error');
+  return body.books[0] ?? null;   // unknown work: listed in "missing" instead
 }
 
 module.exports = { bookFromRow, getWorkById };
