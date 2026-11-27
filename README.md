@@ -16,15 +16,15 @@ Each service has its own folder and README with its setup, configuration, and te
 
 | Service | Folder | What it does | Owner | Status |
 |---|---|---|---|---|
-| Monolith (core backend) | [`code/backend/monolith/`](code/backend/monolith/) | JWT auth with roles, shelves, reading history, admin moderation | Martha | Running |
-| API gateway | [`code/backend/gateway/`](code/backend/gateway/) | Single entry point (port 8080): routing, JWT check, request IDs, metrics reporting | Martha | Running |
-| GraphQL service | [`code/backend/services/graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and the Catalog; role-protected mutations | Martha | Running |
-| AI service | [`code/backend/services/ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Skeleton: concierge works in mock mode |
-| Catalog service | [`code/backend/services/catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia); the only writer of the books cache | Faiz (extraction: Jacob) | Running: search, details, batch lookup; timeouts and retries; Google Books fallback; Wikipedia author summaries |
-| Recommendation service | [`code/backend/services/recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Jacob | Planned |
-| Reading Stats service | [`code/backend/services/reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
-| Metrics service | [`code/backend/services/metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
-| Frontend | [`code/frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | Running: app shell, login, routes; My Shelves page; other pages are placeholders |
+| Monolith (core backend) | [`monolith/`](code/backend/monolith/) | JWT auth with roles, shelves, reading history, admin moderation | Martha | Running |
+| API gateway | [`gateway/`](code/backend/gateway/) | Single entry point (port 8080): routing, JWT check, request IDs, metrics reporting | Martha | Running |
+| GraphQL service | [`graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and the Catalog; role-protected mutations | Martha | Running |
+| AI service | [`ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Skeleton: concierge works in mock mode |
+| Catalog service | [`catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia); the only writer of the books cache | Faiz (extraction: Jacob) | Running: search, details, batch lookup; timeouts and retries; Google Books fallback; Wikipedia author summaries |
+| Recommendation service | [`recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Jacob | Planned |
+| Reading Stats service | [`reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
+| Metrics service | [`metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
+| Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | Running: app shell, login, routes; My Shelves page; other pages are placeholders |
 
 **Owners:** update your row's Status when your service runs in Compose.
 
