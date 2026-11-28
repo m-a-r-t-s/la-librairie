@@ -60,4 +60,22 @@ function parseCreateBody(body) {
   return { request, picks };
 }
 
-module.exports = { parseCreateBody, requireObject, rejectUnknownFields, WORK_ID };
+const STATUSES = ['proposed', 'accepted', 'rejected'];
+
+// GET /api/recommendations query: optional ?status=proposed|accepted|rejected
+function parseListQuery(query) {
+  const unknown = Object.keys(query).filter((key) => key !== 'status');
+  if (unknown.length) {
+    throw new ApiError(400, `Unknown query parameter(s): ${unknown.join(', ')}`, ['Allowed parameters: status']);
+  }
+  if (query.status === undefined) return {};
+  if (Array.isArray(query.status)) {
+    throw new ApiError(400, 'Each query parameter may appear only once: status');
+  }
+  if (!STATUSES.includes(query.status)) {
+    throw new ApiError(400, 'Invalid query parameters', [`status must be one of: ${STATUSES.join(', ')}`]);
+  }
+  return { status: query.status };
+}
+
+module.exports = { parseCreateBody, parseListQuery, requireObject, rejectUnknownFields, WORK_ID, STATUSES };

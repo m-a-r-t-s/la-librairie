@@ -57,4 +57,19 @@ async function createRecommendations(userId, { request, picks }) {
   }
 }
 
-module.exports = { createRecommendations };
+// GET /api/recommendations: the user's own recommendations, newest first, optionally one status
+async function listRecommendations(userId, { status }) {
+  const params = [userId];
+  let where = 'user_id = $1';
+  if (status) {
+    params.push(status);
+    where += ' AND status = $2';
+  }
+  const { rows } = await db.query(
+    `SELECT * FROM recommendations WHERE ${where} ORDER BY created_at DESC, id DESC`,
+    params
+  );
+  return withBooks(rows);
+}
+
+module.exports = { createRecommendations, listRecommendations };

@@ -21,6 +21,7 @@ app.get('/health', async (req, res) => {
   }
 });
 
+app.use('/api/recommendations', require('./routes/recommendations'));
 app.use('/internal', require('./routes/internal'));
 
 app.use(notFound);
