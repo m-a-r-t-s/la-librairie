@@ -71,6 +71,7 @@ services:
       PORT: 3000
       MONOLITH_URL: http://monolith:3000
       CATALOG_URL: http://catalog-service:3000
+      CATALOG_BATCH: "true"                    # all books on a page in one GET /api/books?ids=...
     ports:
       - "4000:3000"                            # GraphiQL: http://localhost:4000/graphql
     depends_on:
@@ -85,6 +86,7 @@ services:
     environment:
       <<: *database
       PORT: 3000
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}   # optional: more Google Books quota
     ports:
       - "3002:3000"                            # Swagger UI: http://localhost:3002/api-docs
     depends_on:
@@ -97,7 +99,6 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # ---------------------------------------------------------------- placeholders
   # API gateway: single entry point, routing, JWT check, metrics. Owner: Martha
   gateway:
     build: ./backend/gateway
@@ -140,6 +141,7 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # ---------------------------------------------------------------- placeholders
   # AI picks and the user's decisions. Owner: Jacob
   recommendation-service:
     build: ./backend/services/recommendation-service
@@ -160,9 +162,8 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # Per-user reading statistics. Owner: Faiz
+  # Per-user reading statistics, from the monolith's history; saved My Reading Year. Owner: Faiz
   reading-stats-service:
-    profiles: [planned]
     build: ./backend/services/reading-stats-service
     environment:
       <<: *jwt
@@ -172,9 +173,8 @@ services:
       - "3004:3000"
     restart: unless-stopped
 
-  # Request and AI usage metrics for the dashboard. Owner: Faiz
+  # Request and AI usage metrics for the dashboard, kept in memory (no database). Owner: Faiz
   metrics-service:
-    profiles: [planned]
     build: ./backend/services/metrics-service
     environment:
       <<: *jwt
@@ -183,10 +183,14 @@ services:
       - "3005:3000"
     restart: unless-stopped
 
-  # React app served by NGINX; /api and /graphql go to the gateway. Owner: Faiz (shell)
+  # React app served by NGINX; /api, /graphql and /api-docs go to the gateway. Owner: Faiz (shell)
+  # Open http://localhost:8081 (GET /health answers 200)
   frontend:
-    profiles: [planned]
     build: ./frontend
+    environment:
+      GATEWAY_URL: http://gateway:3000
+    depends_on:
+      - gateway
     ports:
       - "8081:80"
     restart: unless-stopped

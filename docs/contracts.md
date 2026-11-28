@@ -342,6 +342,6 @@ anyone's. Another user's history returns 404, like a user that doesn't exist.
 
 - **Pages and routes:** `/` (home), `/login`, `/search`, `/shelves` (My Shelves, Martha), `/recommendations`, `/year`, `/stats`, `/dashboard` (`admin` only).
 - **API base:** relative URLs (`/api/...`, `/graphql`), so the same build works in Compose, Kubernetes and GCP.
-- **Token:** `sessionStorage`, key `token` (Faiz to confirm the key name). One shared `apiFetch` helper adds `Authorization` and sends the user to `/login` on a 401. The user's role comes from `GET /api/auth/me`.
+- **Token:** `sessionStorage`, key `token`. One shared `apiFetch` helper adds `Authorization` and sends the user to `/login` on a 401. The user's role comes from `GET /api/auth/me`.
 - **GraphQL client:** plain `fetch` POST to `/graphql` (no Apollo), through `src/lib/graphql.js`. GraphQL reports an expired login as HTTP 200 with the code `UNAUTHENTICATED`, not 401, so that helper handles the redirect itself.
 - **How a page plugs in:** its file under `src/pages/` (plus its CSS, if any), and one line in the router.

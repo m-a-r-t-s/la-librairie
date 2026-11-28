@@ -1,0 +1,68 @@
+# Metrics service: request and AI usage metrics for the admin dashboard. Owner: Faiz
+# Image: minikube image build -t la-librairie/metrics-service:dev code/backend/services/metrics-service
+# Keeps its events in memory (no database), so it runs ONE replica: two pods would each hold
+# half of the events and the dashboard would show whichever pod answered.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics-service
+  namespace: la-librairie
+  labels:
+    app: metrics-service
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  replicas: 1                                   # in-memory state: must stay at 1
+  selector:
+    matchLabels:
+      app: metrics-service
+  template:
+    metadata:
+      labels:
+        app: metrics-service
+        app.kubernetes.io/part-of: la-librairie
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                         # the "node" user of the node:22-alpine image
+      containers:
+      - name: metrics-service
+        image: la-librairie/metrics-service:dev
+        imagePullPolicy: IfNotPresent           # use the image built in minikube; don't look on Docker Hub
+        ports:
+        - containerPort: 3000
+        envFrom:
+        - configMapRef:
+            name: la-librairie-config
+        env:
+        - name: JWT_SECRET
+          valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: JWT_SECRET } }
+        readinessProbe:                         # ready for traffic?
+          httpGet: { path: /health, port: 3000 }
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:                          # still alive? (restarts the container if not)
+          httpGet: { path: /health, port: 3000 }
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 50m, memory: 64Mi }
+          limits: { cpu: 250m, memory: 256Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: metrics-service
+  namespace: la-librairie
+  labels:
+    app: metrics-service
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  type: ClusterIP                               # internal only; only the frontend is exposed (NodePort)
+  selector:
+    app: metrics-service
+  ports:
+  - port: 3000
+    targetPort: 3000

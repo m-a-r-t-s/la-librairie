@@ -1,0 +1,68 @@
+# Frontend: the React app served by NGINX; the only service reachable from outside the cluster.
+# Owner: Faiz
+# Image: minikube image build -t la-librairie/frontend:dev code/frontend
+# Open it: minikube service frontend -n la-librairie   (or http://<minikube ip>:30081)
+# NGINX forwards /api/, /graphql and /api-docs to the gateway. It needs the gateway's full DNS
+# name here: NGINX's own resolver doesn't use Kubernetes' short-name search list.
+# Stateless (just files and a proxy), so it runs 2 replicas behind the NodePort.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: la-librairie
+  labels:
+    app: frontend
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+        app.kubernetes.io/part-of: la-librairie
+    spec:
+      # No runAsNonRoot here: the official nginx image starts as root to listen on port 80 and
+      # write its config from the template, then serves requests as the unprivileged "nginx" user.
+      containers:
+      - name: frontend
+        image: la-librairie/frontend:dev
+        imagePullPolicy: IfNotPresent           # use the image built in minikube; don't look on Docker Hub
+        ports:
+        - containerPort: 80
+        env:
+        - name: GATEWAY_URL
+          value: http://gateway.la-librairie.svc.cluster.local:3000
+        readinessProbe:                         # ready for traffic?
+          httpGet: { path: /health, port: 80 }
+          initialDelaySeconds: 3
+          periodSeconds: 10
+        livenessProbe:                          # still alive? (restarts the container if not)
+          httpGet: { path: /health, port: 80 }
+          initialDelaySeconds: 10
+          periodSeconds: 20
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 25m, memory: 32Mi }
+          limits: { cpu: 200m, memory: 128Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: la-librairie
+  labels:
+    app: frontend
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  type: NodePort                                # the one service exposed outside the cluster
+  selector:
+    app: frontend
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 30081                             # fixed, so the address doesn't change between runs

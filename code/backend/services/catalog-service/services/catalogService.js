@@ -1,8 +1,17 @@
 // Catalog service: normalizes Open Library data and caches it in the books table.
 // This service is the only writer of that table. Other services (e.g. the monolith's add-to-shelf)
 // call GET /api/books/{workId} instead of Open Library directly.
+//
+// Fallbacks (docs/contracts.md, section 5):
+//   - search: Open Library, then Google Books if Open Library fails
+//   - details: the description comes from Open Library, else Google Books; a missing page count is
+//     filled in from Google Books (and saved); the author summary comes from Wikipedia. These
+//     extras never fail the request: anything that doesn't answer in time is just null.
 const db = require('../db/pool');
 const openLibrary = require('./openLibraryClient');
+const googleBooks = require('./googleBooksClient');
+const wikipedia = require('./wikipediaClient');
+const { ApiError } = require('../helpers/errors');
 
 const SUBJECT_LIMIT = 10;
 
@@ -68,9 +77,18 @@ async function cacheBook(book) {
 
 // ---------- Public functions ----------
 
-// Search Open Library, normalize the results, and cache them for later lookups
+// Search Open Library, normalize the results, and cache them for later lookups.
+// If Open Library fails (after its retry), search Google Books instead.
+// Returns { results, source: 'openlibrary' | 'googlebooks' }
 async function searchBooks({ q, author, subject, limit }) {
-  const docs = await openLibrary.searchWorks({ q, author, subject, limit });
+  let docs;
+  try {
+    docs = await openLibrary.searchWorks({ q, author, subject, limit });
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status < 500) throw err;
+    console.warn('Open Library search failed; falling back to Google Books');
+    return { results: await searchGoogleBooks({ q, author, subject, limit }), source: 'googlebooks' };
+  }
   const books = docs.map(fromSearchDoc).filter((b) => b.workId && /^OL\d+W$/.test(b.workId));
 
   // Caching is best effort: a cache write failure should not fail the search
@@ -78,21 +96,128 @@ async function searchBooks({ q, author, subject, limit }) {
   results.filter((r) => r.status === 'rejected')
     .forEach((r) => console.error('Failed to cache book:', r.reason.message));
 
-  return books.map(withCoverUrl);
+  return { results: books.map(withCoverUrl), source: 'openlibrary' };
+}
+
+// Google Books results, with Open Library work IDs wherever we can find one without Open Library:
+// a result that matches a book in our cache (same title and author) is returned as that cached
+// book. The others keep Google's data with workId and coverId null, so they can be shown but
+// not added to a shelf until Open Library is back (shelf entries need a work ID).
+async function searchGoogleBooks(params) {
+  const volumes = await googleBooks.searchVolumes(params);
+  if (!volumes.length) return [];
+
+  let cached = [];
+  try {
+    const titles = [...new Set(volumes.map((v) => v.title.toLowerCase()))];
+    ({ rows: cached } = await db.query('SELECT * FROM books WHERE lower(title) = ANY($1)', [titles]));
+  } catch (err) {
+    console.error('Cache lookup for Google Books results failed:', err.message);
+  }
+
+  const seen = new Set();
+  const results = [];
+  for (const volume of volumes) {
+    const row = cached.find((r) => googleBooks.sameBook(volume, { title: r.title, authors: r.authors }));
+    if (row) {
+      if (seen.has(row.work_id)) continue;            // two editions of the same work: show it once
+      seen.add(row.work_id);
+      results.push(withCoverUrl(fromRow(row)));
+    } else {
+      const { description, ...book } = volume;
+      results.push({ workId: null, ...book, coverId: null });
+    }
+  }
+  return results;
 }
 
 // Look up one work: cache first, then Open Library on a miss
-// Returns { book, source: 'cache' | 'openlibrary' }, or null if the work doesn't exist
-async function getWorkDetails(workId) {
+// Returns { book, source: 'cache' | 'openlibrary', work? }, or null if the work doesn't exist
+// (work: Open Library's raw record, when it was just fetched)
+async function getWorkDetails(workId, { deadline } = {}) {
   const { rows } = await db.query('SELECT * FROM books WHERE work_id = $1', [workId]);
   if (rows[0]) return { book: withCoverUrl(fromRow(rows[0])), source: 'cache' };
 
-  const fetched = await openLibrary.fetchWork(workId);
+  const fetched = await openLibrary.fetchWork(workId, { deadline });
   if (!fetched) return null;
 
   const book = fromWork(workId, fetched);
   await cacheBook(book);
-  return { book: withCoverUrl(book), source: 'openlibrary' };
+  return { book: withCoverUrl(book), source: 'openlibrary', work: fetched.work };
+}
+
+// ---------- Details only: description, page count and author summary ----------
+
+const DETAILS_BUDGET_MS = 6500;            // the whole details request stays under ~6.5 s (callers allow 7-8 s)
+const EXTRAS_TTL_MS = 6 * 60 * 60 * 1000;  // remember extras for 6 hours...
+const EXTRAS_RETRY_MS = 60 * 1000;         // ...or 1 minute when a source failed, to try again soon
+const EXTRAS_MAX = 2000;
+const extrasCache = new Map();             // workId -> { description, authorSummary, pageCount, expires }
+
+async function savePageCount(workId, pageCount) {
+  try {
+    await db.query('UPDATE books SET page_count = $2 WHERE work_id = $1 AND page_count IS NULL', [workId, pageCount]);
+  } catch (err) {
+    console.error('Failed to save page count:', err.message);
+  }
+}
+
+// The details-only fields for a book. Every source is optional: what fails or runs out of time is null.
+async function lookUpExtras(book, work, deadline) {
+  let failed = false;
+
+  const describe = async () => {
+    let description = null;
+    let openLibraryWork = work;
+    if (!openLibraryWork) {
+      openLibraryWork = await openLibrary.fetchWork(book.workId, { deadline }).then((f) => f?.work)
+        .catch(() => { failed = true; return null; });
+    }
+    description = openLibrary.descriptionOf(openLibraryWork);
+
+    let pageCount = null;
+    if (!description || book.pageCount == null) {
+      const volume = await googleBooks.findVolume(book, { deadline });
+      description = description ?? volume?.description ?? null;
+      pageCount = volume?.pageCount ?? null;
+    }
+    return { description, pageCount };
+  };
+
+  const [{ description, pageCount }, authorSummary] = await Promise.all([
+    describe(),
+    wikipedia.authorSummary(book.authors?.[0], { deadline }),
+  ]);
+  return { description, pageCount, authorSummary, failed: failed || (!description && !authorSummary) };
+}
+
+// One book with the details-only fields (GET /api/books/{workId}, contracts section 5):
+// { book: Book + { description, authorSummary }, source }, or null if the work doesn't exist
+async function getBookDetails(workId) {
+  const deadline = Date.now() + DETAILS_BUDGET_MS;
+  const details = await getWorkDetails(workId, { deadline });
+  if (!details) return null;
+  const { book, source, work } = details;
+
+  let extras = extrasCache.get(workId);
+  if (!extras || extras.expires < Date.now()) {
+    const found = await lookUpExtras(book, work, deadline);
+    extras = { ...found, expires: Date.now() + (found.failed ? EXTRAS_RETRY_MS : EXTRAS_TTL_MS) };
+    extrasCache.delete(workId);
+    extrasCache.set(workId, extras);
+    if (extrasCache.size > EXTRAS_MAX) extrasCache.delete(extrasCache.keys().next().value);
+    if (book.pageCount == null && extras.pageCount) await savePageCount(workId, extras.pageCount);
+  }
+
+  return {
+    book: {
+      ...book,
+      pageCount: book.pageCount ?? extras.pageCount ?? null,
+      description: extras.description ?? null,
+      authorSummary: extras.authorSummary ?? null,
+    },
+    source,
+  };
 }
 
 // Many works at once (GET /api/books?ids=...): one database query for the cached ones,
@@ -112,4 +237,4 @@ async function getWorksByIds(workIds) {
   };
 }
 
-module.exports = { searchBooks, getWorkDetails, getWorksByIds };
+module.exports = { searchBooks, getWorkDetails, getBookDetails, getWorksByIds };

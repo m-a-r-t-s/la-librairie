@@ -5,7 +5,10 @@ info:
   description: >
     Book search and details from Open Library, normalized into one Book format and cached in
     PostgreSQL. The Catalog is the only service that writes to the books table; the monolith
-    only reads it (docs/contracts.md, section 5). Phase III specification.
+    only reads it (docs/contracts.md, section 5). Open Library gets 3 s and one retry (on 5xx or
+    network errors); if search still fails it falls back to Google Books. Book details add a
+    description (Open Library, else Google Books) and an author summary from Wikipedia.
+    Phase III specification.
 servers:
   - url: http://localhost:3002
     description: Local development, Catalog service directly (Docker Compose)
@@ -89,6 +92,10 @@ paths:
         Searches Open Library and returns normalized results. At least one of
         q, author, or subject is required. Results are cached in our database,
         so adding a found book to a shelf usually needs no second Open Library call.
+        If Open Library fails (after one retry), the results come from Google Books instead
+        (source "googlebooks"): a result that matches a book in our cache keeps its work ID;
+        the others have workId and coverId null, so they can be shown but not added to a
+        shelf until Open Library is back.
       operationId: searchBooks
       parameters:
         - name: q
@@ -114,6 +121,9 @@ paths:
           headers:
             X-Total-Count:
               $ref: '#/components/headers/X-Total-Count'
+            X-Source:
+              description: Where the results came from
+              schema: { type: string, enum: [openlibrary, googlebooks] }
           content:
             application/json:
               schema:
@@ -122,6 +132,7 @@ paths:
                 {
                   "query": { "q": "hobbit", "limit": 2 },
                   "count": 2,
+                  "source": "openlibrary",
                   "results": [
                     {
                       "workId": "OL27482W",
@@ -147,8 +158,10 @@ paths:
                 }
         '400':
           $ref: '#/components/responses/BadRequest'
-        '503':
-          $ref: '#/components/responses/UpstreamUnavailable'
+        '502':
+          $ref: '#/components/responses/SearchUnavailable'
+        '504':
+          $ref: '#/components/responses/SearchTimeout'
 
   /api/books/{workId}:
     get:
@@ -157,6 +170,11 @@ paths:
       description: >
         Returns one book from our cache, or fetches it from Open Library on a
         cache miss and caches it. The X-Cache header shows which happened.
+        Adds description and authorSummary (details only). Those extras never fail the
+        request: a source that fails or runs out of time just leaves its field null, and a
+        page count found on Google Books is saved to the cache. A book that isn't cached yet
+        needs Open Library (Google Books doesn't know Open Library's work IDs): 503 if it is
+        down, 504 if it times out.
       operationId: getBook
       parameters:
         - $ref: '#/components/parameters/WorkId'
@@ -170,7 +188,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Book'
+                $ref: '#/components/schemas/BookDetails'
               example:
                 {
                   "workId": "OL45804W",
@@ -179,8 +197,14 @@ paths:
                   "coverId": 6498519,
                   "subjects": ["Animals", "Hunger", "Open Library Staff Picks", "Juvenile fiction", "Children's stories, English", "Foxes", "Fiction", "Zorros", "Ficción juvenil", "Tunnels"],
                   "firstPublishYear": null,
-                  "pageCount": null,
-                  "coverUrl": "https://covers.openlibrary.org/b/id/6498519-M.jpg"
+                  "pageCount": 96,
+                  "coverUrl": "https://covers.openlibrary.org/b/id/6498519-M.jpg",
+                  "description": "Three farmers try to catch a clever fox, who digs his way to safety.",
+                  "authorSummary": {
+                    "name": "Roald Dahl",
+                    "extract": "Roald Dahl was a British author of popular children's literature and short stories...",
+                    "wikipediaUrl": "https://en.wikipedia.org/wiki/Roald_Dahl"
+                  }
                 }
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -188,6 +212,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/UpstreamUnavailable'
+        '504':
+          $ref: '#/components/responses/UpstreamTimeout'
 
 components:
   parameters:
@@ -239,6 +265,36 @@ components:
           minimum: 1
       required: [workId, title, authors, coverId, coverUrl, subjects, firstPublishYear, pageCount]
 
+    BookDetails:
+      description: A Book plus the details-only fields (GET /api/books/{workId})
+      allOf:
+        - $ref: '#/components/schemas/Book'
+        - type: object
+          properties:
+            description:
+              type: [string, 'null']
+              description: Plain text, from Open Library, else Google Books (at most about 2000 characters)
+            authorSummary:
+              type: [object, 'null']
+              description: From Wikipedia, for the first author; null if there is no page about a writer by that name
+              properties:
+                name: { type: string }
+                extract: { type: string }
+                wikipediaUrl: { type: string, format: uri }
+          required: [description, authorSummary]
+
+    SearchResult:
+      description: >
+        A Book. In Google Books fallback results (source "googlebooks"), workId and coverId are
+        null unless the book is already in our cache.
+      allOf:
+        - $ref: '#/components/schemas/Book'
+        - type: object
+          properties:
+            workId:
+              type: [string, 'null']
+              pattern: '^OL[0-9]+W$'
+
     SearchResponse:
       type: object
       properties:
@@ -254,11 +310,15 @@ components:
         count:
           type: integer
           minimum: 0
+        source:
+          type: string
+          enum: [openlibrary, googlebooks]
+          description: googlebooks when Open Library failed and the results came from the fallback
         results:
           type: array
           items:
-            $ref: '#/components/schemas/Book'
-      required: [query, count, results]
+            $ref: '#/components/schemas/SearchResult'
+      required: [query, count, source, results]
 
     Error:
       type: object
@@ -306,6 +366,27 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
           example: { error: 'Open Library is unavailable. Please try again later.' }
+    UpstreamTimeout:
+      description: Open Library didn't answer within 3 s (book not cached yet)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { error: 'Open Library took too long to answer. Please try again later.' }
+    SearchUnavailable:
+      description: Open Library and the Google Books fallback both failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { error: 'Book search is unavailable (Open Library and Google Books). Please try again later.' }
+    SearchTimeout:
+      description: Open Library failed and Google Books didn't answer within 3 s
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { error: 'Book search timed out (Open Library and Google Books). Please try again later.' }
     InternalError:
       description: Unexpected server error
       content:

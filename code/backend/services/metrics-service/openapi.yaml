@@ -1,0 +1,256 @@
+openapi: 3.1.0
+info:
+  title: La LibrAIrie Metrics service
+  version: 1.0.0
+  description: >
+    Request and AI usage metrics for the admin dashboard, kept in memory for the last hour
+    (docs/contracts.md, section 7). Services post events to the /internal endpoints by service
+    name; the gateway never routes /internal/*, so users can't post fake traffic. The dashboard
+    reads need an admin token. Phase III specification.
+servers:
+  - url: http://localhost:3005
+    description: Local development, Metrics service directly (Docker Compose)
+  - url: http://localhost:8080
+    description: Local development, through the API gateway (dashboard reads only)
+
+tags:
+  - name: Health
+    description: Service status
+  - name: Ingestion
+    description: Events from other services (internal, never routed by the gateway)
+  - name: Dashboard
+    description: Totals and time series for the admin dashboard
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service status
+      operationId: getMetricsHealth
+      responses:
+        '200':
+          description: The service is up; events shows how many are held in memory
+          content:
+            application/json:
+              example: { status: ok, service: metrics, events: { requests: 1520, ai: 12 } }
+
+  /internal/metrics/requests:
+    post:
+      tags: [Ingestion]
+      summary: Record one request (sent by the gateway after each response)
+      operationId: postRequestEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestEvent' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /internal/metrics/ai:
+    post:
+      tags: [Ingestion]
+      summary: Record one AI chain run (sent by the AI service after each chain)
+      operationId: postAiEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiEvent' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/metrics/summary:
+    get:
+      tags: [Dashboard]
+      summary: Totals for the last window
+      operationId: getMetricsSummary
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Window'
+      responses:
+        '200':
+          description: Totals overall, per service, for the busiest paths, and for AI usage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Summary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/metrics/timeseries:
+    get:
+      tags: [Dashboard]
+      summary: Values per time bucket, for the real-time chart
+      operationId: getMetricsTimeseries
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Window'
+        - name: bucket
+          in: query
+          description: Bucket size, 1s to 10m. The window must be a whole number of buckets, at most 360.
+          schema: { type: string, default: 10s, pattern: '^[0-9]+[smh]$' }
+          example: 10s
+      responses:
+        '200':
+          description: One point per bucket, oldest first; empty buckets have zeros and null latencies
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Timeseries' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    Window:
+      name: window
+      in: query
+      description: How far back to look, from 1m to 1h
+      schema: { type: string, default: 15m, pattern: '^[0-9]+[smh]$' }
+      example: 15m
+
+  responses:
+    Accepted:
+      description: Event recorded
+      content:
+        application/json:
+          example: { status: accepted }
+    BadRequest:
+      description: Invalid body or query; details lists each problem
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: Invalid request event, details: ['status must be an HTTP status code (100-599)'] }
+    Unauthorized:
+      description: Token missing, invalid or expired
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Valid token, but not an admin
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        details: { type: array, items: { type: string } }
+
+    RequestEvent:
+      type: object
+      required: [service, method, path, status, durationMs]
+      properties:
+        requestId: { type: string }
+        service: { type: string, example: catalog-service }
+        method: { type: string, example: GET }
+        path: { type: string, description: 'Route pattern, e.g. /api/shelves/:id', example: '/api/books/:workId' }
+        status: { type: integer, minimum: 100, maximum: 599, example: 200 }
+        durationMs: { type: number, minimum: 0, example: 42 }
+        timestamp: { type: string, format: date-time, description: "The sender's clock; ignored if more than 5 minutes off" }
+
+    AiEvent:
+      type: object
+      required: [chain, mock, ok, durationMs]
+      properties:
+        chain: { type: string, example: concierge }
+        model: { type: [string, 'null'], example: llama-3.3-70b-versatile }
+        mock: { type: boolean, description: 'true when the mock client answered (AI_MOCK or fallback)' }
+        ok: { type: boolean, description: false when the chain ended in an error }
+        durationMs: { type: number, minimum: 0, example: 2300 }
+        promptTokens: { type: integer, minimum: 0, example: 1450 }
+        completionTokens: { type: integer, minimum: 0, example: 320 }
+        timestamp: { type: string, format: date-time }
+
+    RequestStats:
+      type: object
+      properties:
+        total: { type: integer }
+        errors: { type: integer, description: 5xx answers }
+        clientErrors: { type: integer, description: 4xx answers }
+        errorRate: { type: number, description: errors / total (0 to 1) }
+        perMinute: { type: number }
+        avgLatencyMs: { type: [number, 'null'] }
+        p95LatencyMs: { type: [number, 'null'] }
+
+    AiStats:
+      type: object
+      properties:
+        total: { type: integer }
+        failures: { type: integer }
+        live: { type: integer, description: Runs answered by the real LLM }
+        mock: { type: integer, description: Runs answered by the mock client }
+        promptTokens: { type: integer }
+        completionTokens: { type: integer }
+        totalTokens: { type: integer }
+        avgDurationMs: { type: [number, 'null'] }
+
+    Summary:
+      type: object
+      properties:
+        window: { type: string, example: 15m }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        requests: { $ref: '#/components/schemas/RequestStats' }
+        services:
+          type: array
+          items:
+            allOf:
+              - type: object
+                properties: { service: { type: string } }
+              - $ref: '#/components/schemas/RequestStats'
+        topPaths:
+          type: array
+          description: The 10 busiest method + path pairs
+          items:
+            type: object
+            properties:
+              method: { type: string }
+              path: { type: string }
+              service: { type: string }
+              total: { type: integer }
+              errors: { type: integer }
+              avgLatencyMs: { type: [number, 'null'] }
+        ai:
+          allOf:
+            - $ref: '#/components/schemas/AiStats'
+            - type: object
+              properties:
+                chains:
+                  type: array
+                  items:
+                    allOf:
+                      - type: object
+                        properties: { chain: { type: string } }
+                      - $ref: '#/components/schemas/AiStats'
+
+    Timeseries:
+      type: object
+      properties:
+        window: { type: string, example: 15m }
+        bucket: { type: string, example: 10s }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              time: { type: string, format: date-time, description: Start of the bucket }
+              requests: { type: integer }
+              errors: { type: integer }
+              clientErrors: { type: integer }
+              avgLatencyMs: { type: [number, 'null'] }
+              p95LatencyMs: { type: [number, 'null'] }
+              aiRequests: { type: integer }
+              aiFailures: { type: integer }
+              aiTokens: { type: integer }

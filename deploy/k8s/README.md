@@ -22,15 +22,21 @@ kubectl create secret generic la-librairie-secrets -n la-librairie --from-env-fi
 kubectl create configmap db-init -n la-librairie --from-file=data/init/
 
 # Images, built inside minikube (one line per service that has a manifest)
+minikube image build -t la-librairie/frontend:dev code/frontend
 minikube image build -t la-librairie/monolith:dev code/backend/monolith
 minikube image build -t la-librairie/graphql-service:dev code/backend/services/graphql-service
 minikube image build -t la-librairie/gateway:dev code/backend/gateway
 minikube image build -t la-librairie/catalog-service:dev code/backend/services/catalog-service
+minikube image build -t la-librairie/metrics-service:dev code/backend/services/metrics-service
+minikube image build -t la-librairie/reading-stats-service:dev code/backend/services/reading-stats-service
 
 # Everything else
 kubectl apply -f deploy/k8s/local/
 kubectl get pods -n la-librairie -w          # wait until all are Running and READY 1/1 (Ctrl+C)
 ```
+
+Open the app: `minikube service frontend -n la-librairie` (opens the browser), or go to
+`http://<minikube ip>:30081` (`minikube ip` prints the address). Log in as `reader1` / `reader1-password`.
 
 Useful:
 
