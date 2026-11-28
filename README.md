@@ -21,7 +21,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | GraphQL service | [`graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and the Catalog; role-protected mutations | Martha | Running |
 | AI service | [`ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Skeleton: concierge works in mock mode |
 | Catalog service | [`catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia); the only writer of the books cache | Faiz (extraction: Jacob) | Running: search, details, batch lookup; timeouts and retries; Google Books fallback; Wikipedia author summaries |
-| Recommendation service | [`recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions | Jacob | Planned |
+| Recommendation service | [`recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions; accepting adds the book to a shelf | Jacob | Running: list, accept, reject; saves picks for the AI service |
 | Reading Stats service | [`reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
 | Metrics service | [`metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
 | Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | Running: app shell, login, routes; My Shelves page; other pages are placeholders |
@@ -49,7 +49,7 @@ la-librairie/
 │   │       ├── graphql-service/         GraphQL API for My Shelves
 │   │       ├── metrics-service/         Request and AI usage metrics
 │   │       ├── reading-stats-service/   Per-user reading statistics
-│   │       └── recommendation-service/  AI picks and the user's decisions (planned)
+│   │       └── recommendation-service/  AI picks and the user's decisions
 │   └── frontend/             React app: app shell, login, one page per route
 ├── data/
 │   ├── init/                 Schema (001), sample data (002), auth columns and dev logins (003)
@@ -113,15 +113,11 @@ docker compose down -v           # stop AND delete the database (schema and samp
 | http://localhost:8080/graphql | GraphQL (GraphiQL in a browser) |
 | http://localhost:3000/api-docs | Swagger UI for the monolith |
 | http://localhost:3002/api-docs | Swagger UI for the Catalog service |
+| http://localhost:3003/api-docs | Swagger UI for the Recommendation service |
 | http://localhost:3000, http://localhost:3002, http://localhost:4000 | The monolith, the Catalog and GraphQL directly, for testing |
 
 Every service listens on port 3000 inside Docker and reaches the others by service name, e.g.
 `http://monolith:3000`. Host ports are only for testing a service directly.
-
-The planned **Recommendation** service is already in `docker-compose.yml` but marked
-`profiles: [planned]`, so `docker compose up` skips it.
-Owners: when your service has a Dockerfile, a `.dockerignore` and `GET /health`, delete its
-`profiles` line (see `docs/contracts.md`, section 1).
 
 **Upgrading from the Phase II stack:** the `api` service is now called `monolith`. Run
 `docker compose down --remove-orphans` once, or the old container keeps port 3000.

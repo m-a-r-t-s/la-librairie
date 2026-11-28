@@ -1,0 +1,318 @@
+openapi: 3.1.0
+info:
+  title: La LibrAIrie Recommendation service
+  version: 1.0.0
+  description: >
+    Stores the AI Reading Concierge's picks and the user's decisions (docs/contracts.md,
+    section 6). Picks are saved as proposed; the user accepts one (the book is added to their
+    shelf through the monolith, with their own token) or rejects it, as not interested or not
+    right now. Rows are never deleted, so every suggestion and decision stays on record. Every
+    endpoint needs a token and works on the signed-in user's own recommendations. Book details
+    come from the Catalog's batch endpoint; if the Catalog is down, book is null. Phase III
+    specification.
+servers:
+  - url: http://localhost:3003
+    description: Local development, Recommendation service directly (Docker Compose)
+  - url: http://localhost:8080
+    description: Local development, through the API gateway (not /internal routes)
+
+tags:
+  - name: Health
+    description: Service status
+  - name: Recommendations
+    description: The signed-in user's AI picks and their decisions
+  - name: Internal
+    description: Called by the AI service only; the gateway never routes /internal/*
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service status
+      description: 200 when the service is up and can reach the database, 503 otherwise.
+      operationId: getRecommendationHealth
+      responses:
+        '200':
+          description: The service and its database are up
+          content:
+            application/json:
+              example: { status: ok, service: recommendation, database: connected }
+        '503':
+          description: The database is unreachable
+          content:
+            application/json:
+              example: { status: error, service: recommendation, database: unreachable }
+
+  /api/recommendations:
+    get:
+      tags: [Recommendations]
+      summary: My recommendations
+      description: The signed-in user's recommendations, newest first, optionally only one status.
+      operationId: listRecommendations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only recommendations with this status
+          schema: { type: string, enum: [proposed, accepted, rejected] }
+      responses:
+        '200':
+          description: The recommendations (an empty list is a valid answer)
+          headers:
+            X-Total-Count:
+              description: Number of recommendations returned
+              schema: { type: integer }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recommendations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Recommendation' }
+                required: [recommendations]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/recommendations/{id}:
+    patch:
+      tags: [Recommendations]
+      summary: Accept or reject a recommendation
+      description: >
+        Accept: adds the book to one of my shelves through the monolith
+        (POST /api/shelves/{shelfId}/books, with my token, status wantToRead), then records the
+        decision. If the monolith refuses (the shelf isn't mine: 404; the book is already on that
+        shelf: 409; the catalog is unavailable: 503), that answer is returned and the
+        recommendation stays proposed, so I can pick another shelf. Reject: only records the
+        decision and the reason. Only a proposed recommendation can be decided.
+      operationId: decideRecommendation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  title: Accept
+                  properties:
+                    status: { type: string, const: accepted }
+                    shelfId: { type: integer, minimum: 1, description: The shelf to add the book to }
+                  required: [status, shelfId]
+                  additionalProperties: false
+                - type: object
+                  title: Reject
+                  properties:
+                    status: { type: string, const: rejected }
+                    reason:
+                      type: string
+                      enum: [notInterested, notNow]
+                      default: notInterested
+                      description: notInterested is never suggested again; notNow is not suggested for 14 days
+                  required: [status]
+                  additionalProperties: false
+            examples:
+              accept: { value: { status: accepted, shelfId: 3 } }
+              reject: { value: { status: rejected, reason: notNow } }
+      responses:
+        '200':
+          description: The updated recommendation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recommendation' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: No such recommendation for me, or (on accept) the shelf isn't mine
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                recommendation: { value: { error: No recommendation found with ID 7 } }
+                shelf: { value: { error: No shelf found with ID 99 } }
+        '409':
+          description: Already accepted or rejected, or (on accept) the book is already on that shelf
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                decided: { value: { error: Recommendation 7 was already rejected } }
+                onShelf: { value: { error: Book OL8400950W is already on shelf 2 } }
+        '502':
+          description: The core API returned an unexpected error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: The core API (or the catalog behind it) is unavailable; nothing changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /internal/recommendations:
+    post:
+      tags: [Internal]
+      summary: Save the concierge's picks (AI service only)
+      description: >
+        Saves 1 to 5 verified picks as proposed for the user in the forwarded token, in one
+        transaction (all or none). A book picked twice is saved once. The body can't name a user.
+        Not reachable through the gateway.
+      operationId: createRecommendations
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                request: { type: string, minLength: 1, maxLength: 500, description: What the user asked the concierge }
+                picks:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items:
+                    type: object
+                    properties:
+                      workId: { type: string, pattern: '^OL[0-9]+W$' }
+                      explanation: { type: string, minLength: 1, maxLength: 300 }
+                    required: [workId, explanation]
+                    additionalProperties: false
+              required: [request, picks]
+              additionalProperties: false
+            example:
+              request: Something like The Lord of the Rings but shorter
+              picks:
+                - { workId: OL8400950W, explanation: Shares the "Fantasy" subject with The Lord of the Rings, which you rated 5/5. }
+      responses:
+        '201':
+          description: The saved recommendations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recommendations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Recommendation' }
+                required: [recommendations]
+        '400':
+          description: Invalid body, or a book the Catalog never verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The token's user no longer exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  schemas:
+    Recommendation:
+      type: object
+      properties:
+        id: { type: integer }
+        workId: { type: string, example: OL8400950W }
+        book:
+          description: Book details from the Catalog, or null if the Catalog is unavailable
+          oneOf:
+            - $ref: '#/components/schemas/Book'
+            - type: 'null'
+        request: { type: string, description: What the user asked the concierge }
+        explanation: { type: string, description: Why the AI picked it }
+        status: { type: string, enum: [proposed, accepted, rejected] }
+        reason:
+          type: [string, 'null']
+          enum: [notInterested, notNow, null]
+          description: Only for rejected recommendations
+        createdAt: { type: string, format: date-time }
+        decidedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When it was accepted or rejected
+      required: [id, workId, book, request, explanation, status, reason, createdAt, decidedAt]
+      example:
+        id: 7
+        workId: OL8400950W
+        book: { workId: OL8400950W, title: The Blade Itself, authors: [Joe Abercrombie], coverId: null, coverUrl: null, subjects: [Fantasy], firstPublishYear: 2006, pageCount: 531 }
+        request: Something like The Lord of the Rings but shorter
+        explanation: Shares the "Fantasy" subject with The Lord of the Rings, which you rated 5/5.
+        status: rejected
+        reason: notNow
+        createdAt: '2026-11-23T19:05:00.000Z'
+        decidedAt: '2026-11-23T19:07:12.000Z'
+
+    Book:
+      type: object
+      description: The Catalog's Book (see the Catalog service's openapi.yaml)
+      properties:
+        workId: { type: string }
+        title: { type: string }
+        authors: { type: array, items: { type: string } }
+        coverId: { type: [integer, 'null'] }
+        coverUrl: { type: [string, 'null'] }
+        subjects: { type: array, items: { type: string } }
+        firstPublishYear: { type: [integer, 'null'] }
+        pageCount: { type: [integer, 'null'] }
+
+    Error:
+      type: object
+      description: Every error response uses this shape.
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+        details:
+          type: array
+          items: { type: string }
+          description: Optional list of specific problems
+      required: [error]
+
+  responses:
+    BadRequest:
+      description: Invalid input; details lists each problem
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: Invalid request body, details: ['shelfId is required to accept: the shelf to add the book to'] }
+    Unauthorized:
+      description: Missing, invalid or expired token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'Missing token: send "Authorization: Bearer <token>"' }
+    InternalError:
+      description: Unexpected error (no internal details are sent)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: Internal server error }
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token from the monolith's POST /api/auth/login (the same token every service checks)
