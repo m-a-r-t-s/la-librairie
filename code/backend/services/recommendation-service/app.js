@@ -21,6 +21,8 @@ app.get('/health', async (req, res) => {
   }
 });
 
+app.use('/internal', require('./routes/internal'));
+
 app.use(notFound);
 app.use(errorHandler);
 
