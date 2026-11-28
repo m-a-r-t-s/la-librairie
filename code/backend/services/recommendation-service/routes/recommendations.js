@@ -7,5 +7,6 @@ const { requireAuth } = require('../helpers/jwtAuth');
 const router = express.Router();
 
 router.get('/', requireAuth(), controller.listRecommendations);
+router.patch('/:id', requireAuth(), controller.decideRecommendation);
 
 module.exports = router;

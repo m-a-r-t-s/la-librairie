@@ -78,4 +78,38 @@ function parseListQuery(query) {
   return { status: query.status };
 }
 
-module.exports = { parseCreateBody, parseListQuery, requireObject, rejectUnknownFields, WORK_ID, STATUSES };
+const MAX_INT = 2147483647;   // PostgreSQL INTEGER upper bound
+const REASONS = ['notInterested', 'notNow'];
+
+// A numeric ID from the URL or body (e.g. :id, shelfId), as a number
+function parseId(value, name) {
+  const id = Number(value);
+  if (!/^\d+$/.test(String(value)) || !Number.isSafeInteger(id) || id < 1 || id > MAX_INT) {
+    throw new ApiError(400, `${name} must be a positive whole number`);
+  }
+  return id;
+}
+
+// PATCH /api/recommendations/:id body:
+//   { status: "accepted", shelfId }  or  { status: "rejected", reason?: "notInterested" | "notNow" }
+function parseDecisionBody(body) {
+  requireObject(body);
+  rejectUnknownFields(body, ['status', 'shelfId', 'reason']);
+
+  if (body.status === 'accepted') {
+    if (body.reason !== undefined) throw new ApiError(400, 'Invalid request body', ['reason is only for rejected recommendations']);
+    if (body.shelfId === undefined) throw new ApiError(400, 'Invalid request body', ['shelfId is required to accept: the shelf to add the book to']);
+    return { status: 'accepted', shelfId: parseId(body.shelfId, 'shelfId') };
+  }
+  if (body.status === 'rejected') {
+    if (body.shelfId !== undefined) throw new ApiError(400, 'Invalid request body', ['shelfId is only for accepted recommendations']);
+    const reason = body.reason ?? 'notInterested';
+    if (!REASONS.includes(reason)) throw new ApiError(400, 'Invalid request body', [`reason must be one of: ${REASONS.join(', ')}`]);
+    return { status: 'rejected', reason };
+  }
+  throw new ApiError(400, 'Invalid request body', ['status must be accepted or rejected']);
+}
+
+module.exports = {
+  parseCreateBody, parseListQuery, parseDecisionBody, parseId, requireObject, rejectUnknownFields, WORK_ID, STATUSES,
+};
