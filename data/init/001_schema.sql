@@ -44,16 +44,23 @@ CREATE TABLE shelf_entries (
   UNIQUE (shelf_id, work_id)                            -- duplicate entry -> 409
 );
 
--- AI concierge recommendations (for Phase III)
+-- AI concierge recommendations (owned by the Recommendation service)
 CREATE TABLE recommendations (
-  id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  work_id       TEXT NOT NULL REFERENCES books(work_id),
-  request_text  TEXT NOT NULL,
-  explanation   TEXT,
-  status        TEXT NOT NULL DEFAULT 'proposed'
-                CHECK (status IN ('proposed', 'accepted', 'rejected')),
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id               INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  work_id          TEXT NOT NULL REFERENCES books(work_id),
+  request_text     TEXT NOT NULL,
+  explanation      TEXT,
+  status           TEXT NOT NULL DEFAULT 'proposed'
+                   CHECK (status IN ('proposed', 'accepted', 'rejected')),
+  -- Why the user rejected it: never suggest again, or not for 14 days
+  decision_reason  TEXT CHECK (decision_reason IN ('not_interested', 'not_now')),
+  decided_at       TIMESTAMPTZ,                         -- when it was accepted or rejected
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT recommendations_reason_only_when_rejected
+    CHECK ((status = 'rejected') = (decision_reason IS NOT NULL)),
+  CONSTRAINT recommendations_decided_at_when_decided
+    CHECK ((status = 'proposed') = (decided_at IS NULL))
 );
 
 -- Indexes for common lookups (history joins, per-user queries)
