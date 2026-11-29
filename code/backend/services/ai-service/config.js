@@ -13,6 +13,8 @@ module.exports = {
   port: Number(process.env.PORT) || 3000,           // every service listens on 3000 (contracts, section 1)
   monolithUrl,
   catalogUrl: trimSlash(process.env.CATALOG_URL || monolithUrl),
+  // Saves the concierge's picks, and knows which books the user rejected
+  recommendationUrl: trimSlash(process.env.RECOMMENDATION_URL || 'http://localhost:3003'),
   mode,
   provider: process.env.LLM_PROVIDER || 'groq',
   // A Groq production model that supports tool calling and strict JSON-schema output
