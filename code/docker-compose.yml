@@ -141,7 +141,6 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # ---------------------------------------------------------------- placeholders
   # AI picks and the user's decisions. Owner: Jacob
   recommendation-service:
     build: ./backend/services/recommendation-service
