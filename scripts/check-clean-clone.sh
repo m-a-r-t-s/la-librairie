@@ -22,7 +22,7 @@ WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/librairie-check.XXXXXX")"
 PROJECT="librairie-check"
 
 # Collections in run order. History first: it expects the sample data exactly as loaded.
-COLLECTIONS=(history shelves catalog graphql admin ai)
+COLLECTIONS=(history shelves catalog graphql admin ai recommendation)
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
