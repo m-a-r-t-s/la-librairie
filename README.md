@@ -26,8 +26,6 @@ Each service has its own folder and README with its setup, configuration, and te
 | Metrics service | [`metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
 | Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | Running: app shell, login, routes; My Shelves page; other pages are placeholders |
 
-**Owners:** update your row's Status when your service runs in Compose.
-
 ## Project structure
 
 ```
