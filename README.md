@@ -318,7 +318,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `4-render-search-raw.png`: the same search opened directly in a browser, showing the raw JSON response
 - `5-atlas-cluster-google-cloud.png`: the MongoDB Atlas cluster, hosted on Google Cloud
 - `6-atlas-moderation-log.png`: moderation actions stored in Atlas
-- `7-minikube-pods-and-services.png`: the whole system on minikube, 13 pods ready; only the frontend is exposed (NodePort)
+- `7-minikube-pods-and-services.png`: the whole system on minikube, 15 pods ready; only the frontend is exposed (NodePort)
 - `8-minikube-app-my-shelves.png`: the app through minikube, My Shelves loaded
 
 **API tests** (`tests/results/`)
