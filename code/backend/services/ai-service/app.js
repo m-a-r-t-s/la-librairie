@@ -25,7 +25,10 @@ app.get('/health', (req, res) => {
 app.post('/api/ai/concierge', requireAuth(), asyncHandler(async (req, res) => {
   const request = parseConciergeBody(req.body);
   const user = { userId: req.user.id, auth: req.get('Authorization') };
-  res.json(await runConcierge(llm, mock, user, request));
+  const answer = await runConcierge(llm, mock, user, request);
+  // 201 when this request saved picks as recommendations; 200 for everything else
+  // (a follow-up question, no matches, a cached answer, or picks that could not be saved)
+  res.status(answer.saved && !answer.cached ? 201 : 200).json(answer);
 }));
 
 app.use(notFound);
@@ -34,5 +37,6 @@ app.use(errorHandler);
 app.listen(config.port, () => {
   console.log(`La LibrAIrie AI service listening on port ${config.port} (${llm.mode} mode`
     + `${llm.mode === 'live' ? `, ${config.provider} ${config.model}` : ''})`);
-  console.log(`Monolith: ${config.monolithUrl}, Catalog: ${config.catalogUrl}`);
+  console.log(`Monolith: ${config.monolithUrl}, Catalog: ${config.catalogUrl}, `
+    + `Recommendation: ${config.recommendationUrl}`);
 });

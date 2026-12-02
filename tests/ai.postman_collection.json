@@ -84,23 +84,26 @@
           }
         },
         {
-          "name": "Concierge recommendations (200)",
+          "name": "Concierge recommendations, saved (201)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"Reports its mode and does not save yet\", () => { pm.expect(body.mode).to.be.oneOf([\"mock\", \"live\", \"fallback\"]); pm.expect(body.saved).to.eql(false); });",
+                  "// 201 when this request saved the picks; 200 if a run in the last 10 minutes already did (cached)",
+                  "pm.test(\"Status is 201, or 200 when cached\", () => pm.response.to.have.status(body.cached ? 200 : 201));",
+                  "pm.test(\"Reports its mode and saves the picks\", () => { pm.expect(body.mode).to.be.oneOf([\"mock\", \"live\", \"fallback\"]); pm.expect(body.saved).to.eql(true); });",
+                  "pm.test(\"Each pick has a recommendationId\", () => body.picks.forEach(p => pm.expect(p.recommendationId).to.be.a(\"number\")));",
                   "pm.test(\"Returns 1 to 5 picks\", () => { pm.expect(body.followUpQuestion).to.eql(null); pm.expect(body.picks.length).to.be.within(1, 5); });",
                   "pm.test(\"Each pick has a work ID, an explanation, and the verified book\", () => body.picks.forEach(p => { pm.expect(p.workId).to.match(/^OL\\d+W$/); pm.expect(p.explanation).to.be.a(\"string\").and.not.empty; pm.expect(p.book.workId).to.eql(p.workId); pm.expect(p.book.title).to.be.a(\"string\"); }));",
                   "pm.test(\"Never recommends a book already on the reader's shelves\", () => body.picks.forEach(p => pm.expect([\"OL27448W\", \"OL82563W\", \"OL999001W\"]).to.not.include(p.workId)));",
                   "pm.test(\"Records the tools it used\", () => pm.expect(body.toolsUsed).to.include.members([\"getReadingHistory\", \"getBookDetails\"]));",
                   "pm.test(\"Says whether it came from the cache\", () => pm.expect(body.cached).to.be.a(\"boolean\"));",
                   "pm.collectionVariables.set(\"firstMode\", body.mode);",
-                  "pm.collectionVariables.set(\"firstPicks\", JSON.stringify(body.picks.map(p => p.workId)));"
+                  "pm.collectionVariables.set(\"firstPicks\", JSON.stringify(body.picks.map(p => p.workId)));",
+                  "pm.collectionVariables.set(\"firstRecommendationIds\", JSON.stringify(body.picks.map(p => p.recommendationId)));"
                 ]
               }
             }
@@ -153,6 +156,7 @@
                   "if (pm.collectionVariables.get(\"firstMode\") !== \"fallback\") {",
                   "  pm.test(\"Comes from the cache\", () => pm.expect(body.cached).to.eql(true));",
                   "  pm.test(\"Has the same picks\", () => pm.expect(JSON.stringify(body.picks.map(p => p.workId))).to.eql(pm.collectionVariables.get(\"firstPicks\")));",
+                  "  pm.test(\"Is not saved again (same recommendation IDs)\", () => pm.expect(JSON.stringify(body.picks.map(p => p.recommendationId))).to.eql(pm.collectionVariables.get(\"firstRecommendationIds\")));",
                   "}"
                 ]
               }

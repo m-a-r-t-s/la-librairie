@@ -6,10 +6,12 @@
 //                and is not already on one of the user's shelves
 //   4. [LLM]     Rank the verified candidates (structured output, checked with Zod, one retry)
 //   5. [Backend] Drop any pick that is not on the verified list
+//   6. [Backend] Save the picks as "proposed" through the Recommendation service
 //
 // If the LLM provider is down, slow or rate-limited, the rest of the request runs on the mock
 // client and the response says mode: "fallback"; every other step still runs for real.
-// Not yet built: saving picks as "proposed" through the Recommendation service.
+// If the Recommendation service is down, the picks are still returned, with saved: false and
+// no recommendationId (the user sees them but cannot accept them yet).
 const config = require('../config');
 const services = require('../clients/services');
 const { ApiError } = require('../helpers/errors');
@@ -54,6 +56,33 @@ async function verifyCandidates(candidateIds, { seenWorkIds, excludeWorkIds, mar
     if (status === 200 && !excluded.has(body.workId)) verified.push(body);
   }
   return verified;
+}
+
+// Step 6: save the picks for the token's user. Returns the picks with their recommendationId,
+// or null if they could not be saved (the answer is still useful without it).
+async function savePicks(request, picks, auth) {
+  try {
+    const { status, body } = await services.saveRecommendations(
+      request,
+      picks.map(({ workId, explanation }) => ({ workId, explanation })),
+      auth
+    );
+    if (status !== 201 || !Array.isArray(body?.recommendations)) {
+      console.error(`Saving picks: the recommendation service returned ${status}`
+        + `${body?.error ? `: ${body.error}` : ''}`);
+      return null;
+    }
+    const idOf = new Map(body.recommendations.map((r) => [r.workId, r.id]));
+    if (picks.some((p) => !idOf.has(p.workId))) {
+      console.error('Saving picks: the recommendation service did not return every pick');
+      return null;
+    }
+    return picks.map((p) => ({ recommendationId: idOf.get(p.workId), ...p }));
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    console.error(`Saving picks failed: ${err.message}`);
+    return null;
+  }
 }
 
 // Runs one LLM step, switching to the mock client for the rest of the request if the provider fails
@@ -115,20 +144,22 @@ async function recommend(llm, mock, { userId, auth }, request) {
   markUsed('getReadingHistory');
   const { call, state } = createRunner(llm, mock);
 
-  const result = (followUpQuestion, picks, message) => {
+  const result = async (followUpQuestion, picks, message) => {
     if (state.usage.calls) {
       console.log(`Concierge: ${state.mode} mode, ${state.usage.calls} LLM calls, `
         + `${state.usage.promptTokens} prompt + ${state.usage.completionTokens} completion tokens`);
     }
+    const savedPicks = picks.length ? await savePicks(request, picks, auth) : null;
     const value = {
       followUpQuestion,
-      picks,
+      picks: savedPicks ?? picks,
       ...(message && { message }),
       toolsUsed: [...toolsUsed],
       mode: state.mode,
-      saved: false,   // picks are not stored yet; the Recommendation service is next
+      saved: savedPicks !== null,
     };
-    cache.set(cacheKey, value);
+    // Picks that could not be saved are not cached, so the next request can save them
+    if (value.saved || !picks.length) cache.set(cacheKey, value);
     return { ...value, cached: false };
   };
 
