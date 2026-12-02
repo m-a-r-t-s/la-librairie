@@ -20,6 +20,7 @@ const { rankingSchema, describeIssues, WORK_ID } = require('../schemas/concierge
 const { ProviderUnavailableError } = require('../llm/errors');
 const { createTools } = require('./tools');
 const cache = require('./conciergeCache');
+const { stepLogger } = require('./stepLog');
 
 const MAX_CANDIDATES_TO_VERIFY = 10;
 const FAVORITE_MIN_RATING = 4;
@@ -145,6 +146,7 @@ async function rankWithRetry(call, input) {
 }
 
 async function recommend(llm, mock, { userId, auth }, request) {
+  const log = stepLogger(userId);
   // Step 1: history, with the user's token (the monolith only shows a user their own history)
   const { status, body } = await services.getReadingHistory(userId, { excludeShelved: true }, auth);
   if (status === 404 && /^No user found/.test(body?.error ?? '')) {
@@ -159,25 +161,31 @@ async function recommend(llm, mock, { userId, auth }, request) {
   // Rejected books are never verified or picked, and they are part of the cache key, so
   // rejecting a pick also means a cached answer never brings it back
   history.rejectedWorkIds = await getRejectedWorkIds(auth);
+  log(`step 1 history: ${history.entries.length} entries, ${history.excludeWorkIds.length} books on shelves, `
+    + `${history.rejectedWorkIds.length} rejected`);
 
   // Same user, same request, same shelves within the last 10 minutes: reuse that answer, no LLM calls
   const cacheKey = cache.keyFor(userId, request, history);
   const cached = cache.get(cacheKey);
   if (cached) {
-    console.log('Concierge: answered from cache (no LLM calls)');
+    log(`answered from cache, no LLM calls (${cached.picks.length} picks)`);
     return { ...cached, cached: true };
   }
 
-  const { tools, toolsUsed, seenWorkIds, markUsed } = createTools(userId, auth);
+  const { tools, toolsUsed, seenWorkIds, markUsed } = createTools(userId, auth, log);
   markUsed('getReadingHistory');
   const { call, state } = createRunner(llm, mock);
 
   const result = async (followUpQuestion, picks, message) => {
-    if (state.usage.calls) {
-      console.log(`Concierge: ${state.mode} mode, ${state.usage.calls} LLM calls, `
-        + `${state.usage.promptTokens} prompt + ${state.usage.completionTokens} completion tokens`);
-    }
     const savedPicks = picks.length ? await savePicks(request, picks, auth) : null;
+    if (picks.length) {
+      log(savedPicks
+        ? `step 6 save: ${savedPicks.length} picks saved (ids ${savedPicks.map((p) => p.recommendationId).join(', ')})`
+        : `step 6 save: not saved (the recommendation service is unavailable or refused them)`);
+    }
+    log(`done: ${state.mode} mode, ${picks.length} picks, ${followUpQuestion ? 'asked a follow-up question, ' : ''}`
+      + `${state.usage.calls} LLM calls, ${state.usage.promptTokens} prompt + `
+      + `${state.usage.completionTokens} completion tokens`);
     const value = {
       followUpQuestion,
       picks: savedPicks ?? picks,
@@ -193,6 +201,9 @@ async function recommend(llm, mock, { userId, auth }, request) {
 
   // Step 2: the LLM interprets the request and searches
   const found = await call('findCandidates', { request, history, tools });
+  log(found.followUpQuestion
+    ? 'step 2 search: the request is too vague, asking a follow-up question'
+    : `step 2 search: ${found.candidateIds?.length ?? 0} candidates (${state.mode} mode)`);
   if (found.followUpQuestion) return result(found.followUpQuestion, []);
 
   // Step 3: verification
@@ -202,10 +213,13 @@ async function recommend(llm, mock, { userId, auth }, request) {
     markUsed,
     auth,
   });
+  log(`step 3 verify: ${verified.length} of ${found.candidateIds?.length ?? 0} candidates verified `
+    + `(${verified.map((b) => b.workId).join(', ') || 'none'})`);
   if (!verified.length) return result(null, [], 'No new matches found; try a broader request');
 
   // Step 4: ranking
   const ranking = await rankWithRetry(call, { request, history, candidates: verified });
+  log(`step 4 rank: ${ranking.picks.length} picks (${state.mode} mode)`);
   if (ranking.followUpQuestion && !ranking.picks.length) return result(ranking.followUpQuestion, []);
 
   // Step 5: keep only verified picks, once each, and attach the book details we verified
@@ -218,6 +232,7 @@ async function recommend(llm, mock, { userId, auth }, request) {
     if (picks.length === config.maxPicks) break;
   }
 
+  log(`step 5 keep: ${picks.length} of ${ranking.picks.length} picks kept (${picks.map((p) => p.workId).join(', ') || 'none'})`);
   if (!picks.length) return result(null, [], 'No new matches found; try a broader request');
   return result(null, picks);
 }

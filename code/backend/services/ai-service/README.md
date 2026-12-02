@@ -57,6 +57,23 @@ unexpectedly, 503 a service it needs is down or the request took over 30 seconds
 Our instructions go in the system message; the user's request and all book data go in separate
 messages as data, so they can't change the rules.
 
+**Step log.** Each request logs one line per step and per tool call, with the user ID and the time
+since the request started (`docker compose logs -f ai-service`):
+
+```
+concierge user=1 +98ms step 1 history: 3 entries, 3 books on shelves, 0 rejected
+concierge user=1 +628ms tool searchBooks {"subject":"Fantasy","limit":10} -> 10 books
+concierge user=1 +628ms step 2 search: 10 candidates (mock mode)
+concierge user=1 +677ms step 3 verify: 10 of 10 candidates verified (OL8400950W, ...)
+concierge user=1 +680ms step 4 rank: 3 picks (mock mode)
+concierge user=1 +680ms step 5 keep: 3 of 3 picks kept (OL8400950W, OL5738154W, OL8369445W)
+concierge user=1 +703ms step 6 save: 3 picks saved (ids 10, 11, 12)
+concierge user=1 +703ms done: mock mode, 3 picks, 0 LLM calls, 0 prompt + 0 completion tokens
+```
+
+It logs the tool arguments the LLM chose (a search's `q` can echo words from the request), counts
+and work IDs, but never the request itself, the user's notes or the token.
+
 ## Modes
 
 | Mode | When | What answers |

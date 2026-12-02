@@ -55,7 +55,17 @@ const TOOL_DEFINITIONS = [
   },
 ];
 
-function createTools(userId, auth) {
+// What a tool call returned, for the step log
+function describe(result) {
+  if (!result.ok) return `error: ${result.error}`;
+  const value = result.result;
+  if (Array.isArray(value)) return `${value.length} books`;
+  if (value?.entries) return `${value.entries.length} history entries`;
+  return value?.workId ? `found ${value.workId}` : 'ok';
+}
+
+// log: the request's step logger (chains/stepLog.js)
+function createTools(userId, auth, log = () => {}) {
   let calls = 0;
   const toolsUsed = new Set();
   const seenWorkIds = new Set();   // every work ID a tool returned: the only IDs that can become candidates
@@ -63,19 +73,23 @@ function createTools(userId, auth) {
   const errorMessage = (body, fallback) =>
     [body?.error, ...(body?.details ?? [])].filter(Boolean).join('; ') || fallback;
 
-  // Shared bookkeeping for every tool call
-  async function run(name, fn) {
+  // Shared bookkeeping for every tool call: the limit, toolsUsed and the step log
+  async function run(name, input, fn) {
+    const args = log.args ? log.args(input) : '';
     if (calls >= config.maxToolCalls) {
+      log(`tool ${name} ${args} -> refused: limit of ${config.maxToolCalls} reached`);
       return { ok: false, error: `Tool call limit reached (${config.maxToolCalls} per request)` };
     }
     calls += 1;
     toolsUsed.add(name);
-    return fn();
+    const result = await fn();
+    log(`tool ${name} ${args} -> ${describe(result)}`);
+    return result;
   }
 
   const tools = {
     async getReadingHistory(input = {}) {
-      return run('getReadingHistory', async () => {
+      return run('getReadingHistory', pick(input, HISTORY_FIELDS), async () => {
         const { status, body } = await services.getReadingHistory(userId, pick(input, HISTORY_FIELDS), auth);
         if (status !== 200) return { ok: false, error: errorMessage(body, `History returned ${status}`) };
         return { ok: true, result: body };
@@ -83,7 +97,7 @@ function createTools(userId, auth) {
     },
 
     async searchBooks(input = {}) {
-      return run('searchBooks', async () => {
+      return run('searchBooks', pick(input, SEARCH_FIELDS), async () => {
         const params = { limit: 8, ...pick(input, SEARCH_FIELDS) };
         const { status, body } = await services.searchBooks(params, auth);
         if (status !== 200) return { ok: false, error: errorMessage(body, `Search returned ${status}`) };
@@ -100,7 +114,7 @@ function createTools(userId, auth) {
     },
 
     async getBookDetails(input = {}) {
-      return run('getBookDetails', async () => {
+      return run('getBookDetails', { workId: input.workId }, async () => {
         if (!WORK_ID.test(String(input.workId))) {
           return { ok: false, error: 'workId must be an Open Library work ID such as OL27448W' };
         }
