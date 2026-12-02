@@ -77,17 +77,21 @@ async function cacheBook(book) {
 
 // ---------- Public functions ----------
 
+const SEARCH_BUDGET_MS = 7000;             // the whole search, fallback included, stays under 7 s (the AI service allows 8 s)
+
 // Search Open Library, normalize the results, and cache them for later lookups.
-// If Open Library fails (after its retry), search Google Books instead.
+// If Open Library fails (after its retry), search Google Books instead, with whatever is left
+// of the search's 7 s.
 // Returns { results, source: 'openlibrary' | 'googlebooks' }
 async function searchBooks({ q, author, subject, limit }) {
+  const deadline = Date.now() + SEARCH_BUDGET_MS;
   let docs;
   try {
-    docs = await openLibrary.searchWorks({ q, author, subject, limit });
+    docs = await openLibrary.searchWorks({ q, author, subject, limit }, { deadline });
   } catch (err) {
     if (!(err instanceof ApiError) || err.status < 500) throw err;
     console.warn('Open Library search failed; falling back to Google Books');
-    return { results: await searchGoogleBooks({ q, author, subject, limit }), source: 'googlebooks' };
+    return { results: await searchGoogleBooks({ q, author, subject, limit }, deadline), source: 'googlebooks' };
   }
   const books = docs.map(fromSearchDoc).filter((b) => b.workId && /^OL\d+W$/.test(b.workId));
 
@@ -103,8 +107,8 @@ async function searchBooks({ q, author, subject, limit }) {
 // a result that matches a book in our cache (same title and author) is returned as that cached
 // book. The others keep Google's data with workId and coverId null, so they can be shown but
 // not added to a shelf until Open Library is back (shelf entries need a work ID).
-async function searchGoogleBooks(params) {
-  const volumes = await googleBooks.searchVolumes(params);
+async function searchGoogleBooks(params, deadline) {
+  const volumes = await googleBooks.searchVolumes(params, { deadline });
   if (!volumes.length) return [];
 
   let cached = [];

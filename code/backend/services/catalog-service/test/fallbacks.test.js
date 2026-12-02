@@ -64,7 +64,7 @@ before(async () => {
     hits[api] += 1;
     const mode = behavior[api] ?? 'ok';
     if (mode === '500' || (mode === '500-then-ok' && hits[api] === 1)) return json(res, 500, {});
-    if (mode === 'slow') return setTimeout(() => json(res, 200, {}), 4000);
+    if (mode === 'slow') return setTimeout(() => json(res, 200, {}), 8000);   // longer than any timeout
     if (api === 'ol') return OL[rest] ? json(res, 200, OL[rest]) : json(res, 404, {});
     if (api === 'gb') return json(res, 200, { items: GB_VOLUMES });
     if (api === 'wiki') { const page = WIKI[decodeURIComponent(rest.replace('/page/summary/', ''))]; return page ? json(res, 200, page) : json(res, 404, {}); }
@@ -114,7 +114,7 @@ test('when Open Library is down, search falls back to Google Books', async () =>
   assert.equal('description' in results[1], false);      // search results have no description
 });
 
-test('a timeout is not retried, and the fallback still answers (about 3 s)', async () => {
+test('a timeout is not retried, and the fallback still answers (about 6 s)', async () => {
   behavior.ol = 'slow';
   const restore = quiet();
   const started = Date.now();
@@ -123,7 +123,19 @@ test('a timeout is not retried, and the fallback still answers (about 3 s)', asy
   const took = Date.now() - started;
   assert.equal(source, 'googlebooks');
   assert.equal(hits.ol, 1);
-  assert.ok(took >= 2900 && took < 4500, `took ${took} ms`);
+  assert.ok(took >= 5900 && took < 7000, `took ${took} ms`);
+});
+
+test('a search never takes more than its 7 s, even when both are slow (504)', async () => {
+  behavior.ol = 'slow';
+  behavior.gb = 'slow';
+  const restore = quiet();
+  const started = Date.now();
+  await assert.rejects(service().searchBooks({ q: 'dune', limit: 5 }), (err) => err.status === 504);
+  restore();
+  const took = Date.now() - started;
+  assert.equal(hits.gb, 1);                              // Google Books got the time that was left
+  assert.ok(took >= 6900 && took < 7500, `took ${took} ms`);
 });
 
 test('when both are down, search fails with 502', async () => {

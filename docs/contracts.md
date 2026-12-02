@@ -179,11 +179,13 @@ shelf entries reference them.
 
 | API | Timeout | Retry | If it fails |
 |---|---|---|---|
-| Open Library | 3 s | once, after 300 ms, only on 5xx or network errors | fall back to Google Books |
-| Google Books | 3 s | none | error (502/504) |
+| Open Library | 6 s | once, after 300 ms, only on 5xx or network errors | fall back to Google Books |
+| Google Books | 3 s, or what is left of the search's 7 s | none | error (502/504) |
 | Wikipedia (author summary) | 2 s | once | `authorSummary: null` |
 
-Worst case about 6 s per book. Callers should allow at least 7 s (GraphQL does).
+A whole search, fallback included, stops at 7 s, and book details at 6.5 s. Callers should allow at
+least 7 s (GraphQL does; the AI service allows 8 s). Open Library's searches often take 2–3.5 s,
+so its timeout is 6 s (was 3 s; agreed with Faiz).
 
 ---
 

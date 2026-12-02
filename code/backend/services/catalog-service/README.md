@@ -27,9 +27,12 @@ As agreed in docs/contracts.md, section 5:
 
 | API | Timeout | Retry | If it fails |
 |---|---|---|---|
-| Open Library | 3 s | once, after 300 ms, only on 5xx or network errors | search falls back to Google Books |
-| Google Books | 3 s | none | search: 502 / 504; details: the extras stay null |
+| Open Library | 6 s | once, after 300 ms, only on 5xx or network errors | search falls back to Google Books |
+| Google Books | 3 s, or what is left of the search's 7 s | none | search: 502 / 504; details: the extras stay null |
 | Wikipedia (author summary) | 2 s | once | `authorSummary: null` |
+
+A whole search, fallback included, stops at 7 s; book details at 6.5 s (the AI service waits 8 s,
+GraphQL 7 s). Open Library's searches often take 2–3.5 s, so it gets 6 s.
 
 - **Search fallback.** Google Books has no Open Library work IDs. A fallback result that matches a
   book in our cache (same title and author) comes back as that cached book; the others have
