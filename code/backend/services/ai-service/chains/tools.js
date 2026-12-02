@@ -87,8 +87,15 @@ function createTools(userId, auth) {
         const params = { limit: 8, ...pick(input, SEARCH_FIELDS) };
         const { status, body } = await services.searchBooks(params, auth);
         if (status !== 200) return { ok: false, error: errorMessage(body, `Search returned ${status}`) };
-        body.results.forEach((book) => seenWorkIds.add(book.workId));
-        return { ok: true, result: body.results };
+        // When Open Library is down the Catalog falls back to Google Books, and results it can't
+        // match to a work ID come back with workId: null. They can't be verified, saved or shelved,
+        // so the LLM never sees them (and doesn't spend tool calls looking them up).
+        const books = body.results.filter((book) => WORK_ID.test(String(book.workId)));
+        if (books.length < body.results.length) {
+          console.log(`searchBooks: skipped ${body.results.length - books.length} result(s) without a work ID`);
+        }
+        books.forEach((book) => seenWorkIds.add(book.workId));
+        return { ok: true, result: books };
       });
     },
 
