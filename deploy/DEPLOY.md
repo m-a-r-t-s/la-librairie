@@ -14,8 +14,11 @@ PostgreSQL. The same `code/backend/monolith/Dockerfile` is used locally and on R
    (for example Oregon), and the **Free** plan.
 3. Wait until the status is **Available**.
 
-> **Note:** free Render databases expire after 30 days. To recreate one, repeat
-> steps 1 and 2, then update `DATABASE_URL` on the web service.
+> **Note:** free Render databases expire after 30 days, and only one free database can be active
+> at a time. To recreate one: back up the old data if needed
+> (`docker run --rm postgres:18 pg_dump "<old-external-url>" > backup.sql`), delete the old
+> database, repeat steps 1 and 2, then update `DATABASE_URL` on the web service. Render runs
+> PostgreSQL 18, so use the `postgres:18` image for `pg_dump` and `psql`.
 
 ## 2. Load the schema and sample data
 
@@ -24,15 +27,15 @@ once. Copy the database's **External Database URL** (**Connect → External**), 
 from the repo root, using the Postgres image so nothing needs installing:
 
 ```
-docker run --rm -i postgres:16 psql "<external-database-url>" < data/init/001_schema.sql
-docker run --rm -i postgres:16 psql "<external-database-url>" < data/init/002_seed.sql
+read -rs DBURL
+for f in data/init/*.sql; do docker run --rm -i postgres:18 psql "$DBURL" < "$f"; done
+docker run --rm -i postgres:18 psql "$DBURL" -c "\dt"
+unset DBURL
 ```
 
-Check that the five tables exist:
-
-```
-docker run --rm -it postgres:16 psql "<external-database-url>" -c "\dt"
-```
+`read -rs` waits for you to paste the External Database URL (nothing is shown), so the password
+never appears on screen or in your shell history. The last `psql` command lists the tables, to
+check that every file in `data/init/` was loaded.
 
 The URL contains the database password: never commit it or include it in screenshots.
 
