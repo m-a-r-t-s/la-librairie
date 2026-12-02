@@ -1,6 +1,7 @@
 // AI Reading Concierge: the tool-calling chain (Phase II Section 7.3, docs/contracts.md section 6).
 //
-//   1. [Backend] Read the user's history with excludeShelved=true (with the user's token)
+//   1. [Backend] Read the user's history with excludeShelved=true (with the user's token), and
+//                the books they rejected (Recommendation service), which are excluded too
 //   2. [LLM]     Interpret the request and search for candidates through the tools
 //   3. [Backend] Verify each candidate: it came from a tool result, exists in the Catalog,
 //                and is not already on one of the user's shelves
@@ -39,6 +40,30 @@ function summarizeHistory(history) {
     .filter((e) => e.rating !== null && e.rating >= FAVORITE_MIN_RATING)
     .sort((a, b) => b.rating - a.rating);
   return { entries, favorites, excludeWorkIds: history.excludeWorkIds ?? [] };
+}
+
+// Step 1b: books the user rejected (contracts, section 6): "notInterested" is never suggested
+// again, "notNow" not for 14 days after the decision. If the Recommendation service is down,
+// the concierge goes on with the shelves alone; it may then suggest a rejected book again.
+async function getRejectedWorkIds(auth, now = Date.now()) {
+  try {
+    const { status, body } = await services.getRejectedRecommendations(auth);
+    if (status !== 200 || !Array.isArray(body?.recommendations)) {
+      console.error(`Rejected books: the recommendation service returned ${status}`
+        + `${body?.error ? `: ${body.error}` : ''}`);
+      return [];
+    }
+    const notNowMs = config.notNowDays * 24 * 60 * 60 * 1000;
+    const ids = body.recommendations
+      .filter((r) => r.reason === 'notInterested'
+        || (r.reason === 'notNow' && now - Date.parse(r.decidedAt) < notNowMs))
+      .map((r) => r.workId);
+    return [...new Set(ids)];
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    console.error(`Rejected books unavailable, using the shelves only: ${err.message}`);
+    return [];
+  }
 }
 
 // Step 3: our code, not the LLM, decides which candidates are real and new
@@ -131,6 +156,9 @@ async function recommend(llm, mock, { userId, auth }, request) {
     ]);
   }
   const history = summarizeHistory(body);
+  // Rejected books are never verified or picked, and they are part of the cache key, so
+  // rejecting a pick also means a cached answer never brings it back
+  history.rejectedWorkIds = await getRejectedWorkIds(auth);
 
   // Same user, same request, same shelves within the last 10 minutes: reuse that answer, no LLM calls
   const cacheKey = cache.keyFor(userId, request, history);
@@ -170,7 +198,7 @@ async function recommend(llm, mock, { userId, auth }, request) {
   // Step 3: verification
   const verified = await verifyCandidates(found.candidateIds ?? [], {
     seenWorkIds,
-    excludeWorkIds: history.excludeWorkIds,
+    excludeWorkIds: [...history.excludeWorkIds, ...history.rejectedWorkIds],
     markUsed,
     auth,
   });
@@ -210,4 +238,4 @@ async function runConcierge(llm, mock, user, request) {
   }
 }
 
-module.exports = { runConcierge, summarizeHistory };
+module.exports = { runConcierge, summarizeHistory, getRejectedWorkIds };

@@ -1,9 +1,9 @@
 // Short-lived cache of concierge answers, to save LLM calls (cost control).
 //
 // Key: the user, their request (case and extra spaces ignored) and a fingerprint of their
-// shelves (which books, with status and rating). If the user adds, rates or removes a book,
-// the fingerprint changes and they get a fresh answer, so a cached answer never suggests a
-// book they have just shelved.
+// shelves (which books, with status and rating) and of the books they rejected. If the user
+// adds, rates or removes a book, or rejects a pick, the fingerprint changes and they get a
+// fresh answer, so a cached answer never suggests a book they have just shelved or rejected.
 //
 // Only live and mock answers are kept: a fallback answer is not, so the next request tries the
 // provider again. The cache lives in this process's memory (each replica has its own) and
@@ -20,6 +20,7 @@ function keyFor(userId, request, history) {
   const shelves = history.entries
     .map((e) => `${e.workId}:${e.status}:${e.rating ?? ''}`)
     .concat(history.excludeWorkIds.map((id) => `x:${id}`))
+    .concat((history.rejectedWorkIds ?? []).map((id) => `r:${id}`))
     .sort()
     .join('|');
   return crypto.createHash('sha256').update(`${userId}\n${normalize(request)}\n${shelves}`).digest('hex');

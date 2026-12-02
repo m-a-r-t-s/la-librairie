@@ -31,4 +31,5 @@ module.exports = {
     ? Number(process.env.CONCIERGE_CACHE_TTL_MS) || 0
     : 10 * 60 * 1000,
   maxPicks: 5,
+  notNowDays: 14,              // a book rejected as "not now" is not suggested again for this long
 };
