@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "La LibrAIrie - AI service",
-    "description": "POST /api/ai/concierge (owner: Jacob), through the gateway with reader1's token. Expects the sample data from data/init/002_seed.sql. Works in mock mode (AI_MOCK=true, no key) and live mode. baseUrl is the gateway (http://localhost:8080); aiUrl is the AI service itself, for /health (http://localhost:3001).",
+    "description": "POST /api/ai/concierge and POST /api/ai/reading-year (owner: Jacob), through the gateway with reader1's token. Needs the Recommendation and Reading Stats services running. Expects the sample data from data/init/002_seed.sql. Works in mock mode (AI_MOCK=true, no key) and live mode. baseUrl is the gateway (http://localhost:8080); aiUrl is the AI service itself, for /health (http://localhost:3001).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -431,6 +431,314 @@
               }
             }
           }
+        },
+        {
+          "name": "My Reading Year (200)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"thisYear\", new Date().getUTCFullYear());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Answers for the year asked, with its stats\", () => { pm.expect(body.year).to.eql(Number(pm.collectionVariables.get(\"thisYear\"))); pm.expect(body.stats.booksRead).to.be.a(\"number\"); pm.expect(body.stats.pagesRead).to.be.a(\"number\"); });",
+                  "pm.test(\"Reports its mode and whether it was saved before\", () => { pm.expect(body.mode).to.be.oneOf([\"mock\", \"live\", \"fallback\"]); pm.expect(body.cached).to.be.a(\"boolean\"); });",
+                  "pm.test(\"Has a headline, top subjects, highlights and a suggestion\", () => { pm.expect(body.headline).to.be.a(\"string\").and.not.empty; pm.expect(body.topSubjects).to.be.an(\"array\"); pm.expect(body.highlights).to.be.an(\"array\"); pm.expect(body.suggestionForNextYear).to.be.a(\"string\").and.not.empty; });",
+                  "// reader1 read books this year in the sample data; if a test run changed that, there is no favorite",
+                  "pm.test(\"The favorite is a book with its title (none if nothing was read)\", () => { if (body.stats.booksRead === 0) { pm.expect(body.favoriteBook).to.eql(null); } else { pm.expect(body.favoriteBook.workId).to.match(/^OL\\d+W$/); pm.expect(body.favoriteBook.title).to.be.a(\"string\").and.not.empty; pm.expect(body.favoriteBook.why).to.be.a(\"string\").and.not.empty; pm.expect(body.highlights.length).to.be.within(1, 4); } });",
+                  "pm.collectionVariables.set(\"yearMode\", body.mode);",
+                  "pm.collectionVariables.set(\"yearHeadline\", body.headline);",
+                  "pm.collectionVariables.set(\"yearBooksRead\", body.stats.booksRead);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/reading-year",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "reading-year"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": {{thisYear}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same year again (saved result, no LLM call)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "// A fallback answer and a year with no books are never saved, so then there is nothing to reuse",
+                  "if (pm.collectionVariables.get(\"yearMode\") !== \"fallback\" && Number(pm.collectionVariables.get(\"yearBooksRead\")) > 0) {",
+                  "  pm.test(\"Comes from the saved result\", () => pm.expect(body.cached).to.eql(true));",
+                  "  pm.test(\"Is the same answer\", () => pm.expect(body.headline).to.eql(pm.collectionVariables.get(\"yearHeadline\")));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/reading-year",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "reading-year"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": {{thisYear}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "A year with no books read (200, no LLM call)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Zero books, no favorite, no highlights\", () => { pm.expect(body.stats.booksRead).to.eql(0); pm.expect(body.favoriteBook).to.eql(null); pm.expect(body.highlights).to.eql([]); });",
+                  "pm.test(\"Says nothing was read that year\", () => pm.expect(body.headline).to.include(\"No books\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/reading-year",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "reading-year"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2001\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Year before 2000 (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Gives the allowed years\", () => pm.expect(pm.response.json().details[0]).to.include(\"from 2000\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/reading-year",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "reading-year"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 1999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Year as text (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Asks for a whole year\", () => pm.expect(pm.response.json().details[0]).to.include(\"whole year\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/reading-year",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "reading-year"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": \"2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reading Year without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Asks for a token\", () => pm.expect(pm.response.json().error).to.include(\"token\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/reading-year",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ai",
+                "reading-year"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"year\": 2026\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     }
@@ -462,6 +770,22 @@
     },
     {
       "key": "firstPicks",
+      "value": ""
+    },
+    {
+      "key": "thisYear",
+      "value": ""
+    },
+    {
+      "key": "yearMode",
+      "value": ""
+    },
+    {
+      "key": "yearHeadline",
+      "value": ""
+    },
+    {
+      "key": "yearBooksRead",
       "value": ""
     }
   ]
