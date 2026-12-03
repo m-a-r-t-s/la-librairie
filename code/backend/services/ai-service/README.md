@@ -1,13 +1,14 @@
 # AI service
 
 Runs La LibrAIrie's AI chains and is the only service that holds the LLM API key.
-It reads and writes data only through the Monolith, Catalog and Recommendation REST APIs, always
-with the signed-in user's own token, and has no database (docs/contracts.md, sections 2 and 6).
+It reads and writes data only through the Monolith, Catalog, Recommendation and Reading Stats
+REST APIs, always with the signed-in user's own token, and has no database (docs/contracts.md,
+sections 2 and 6).
 
-**Status:** the AI Reading Concierge works end to end in **live mode** (Groq) and **mock mode**,
-with a fallback to mock when Groq fails. It saves its picks through the Recommendation service
-and never suggests a book the user rejected. Next: the My Reading Year chain and AI usage
-metrics (Weekly Report 2, E.5).
+**Status:** both chains work end to end in **live mode** (Groq) and **mock mode**, with a
+fallback to mock when Groq fails. The AI Reading Concierge saves its picks through the
+Recommendation service and never suggests a book the user rejected; My Reading Year saves its
+result in Reading Stats. Next: AI usage metrics (Weekly Report 2, E.5).
 
 ## Endpoints
 
@@ -15,8 +16,13 @@ metrics (Weekly Report 2, E.5).
 |---|---|---|
 | GET | `/health` | Service status, the active mode (`mock` or `live`) and, in live mode, the model |
 | POST | `/api/ai/concierge` | AI Reading Concierge. Needs `Authorization: Bearer <token>`. Body: `{ "request": "..." }` (1–500 characters) |
+| POST | `/api/ai/reading-year` | My Reading Year. Needs `Authorization: Bearer <token>`. Body: `{ "year": 2026 }` (2000 to this year) |
 
-The user always comes from the token, never from the request. Response:
+The user always comes from the token, never from the request.
+
+### AI Reading Concierge
+
+Response:
 `{ followUpQuestion, picks: [{ recommendationId, workId, explanation, book }], message?, toolsUsed, mode, saved, cached }`.
 
 | Status | When |
@@ -34,9 +40,32 @@ calls. Adding, rating or removing a book, or rejecting a pick, gives a fresh ans
 answers and picks that could not be saved are never cached. Set `CONCIERGE_CACHE_TTL_MS` to change the 10 minutes (`0` turns the cache off). The
 cache is in memory, so each replica has its own and a restart empties it.
 
+### My Reading Year
+
+Response (200): `{ year, stats: { booksRead, pagesRead, averageRating }, headline, topSubjects,
+favoriteBook: { workId, title, why }, highlights, suggestionForNextYear, mode, cached }`.
+
+1. **Backend:** the year's stats and the saved result from Reading Stats. If a result was saved in
+   the same mode and its stats (books, pages, average rating) still match, it is returned with
+   `cached: true` and **no LLM call**.
+2. **Backend:** the books read that year: the monolith's history (`status=read`), counted like
+   Reading Stats counts them (last updated in that year, each book once).
+3. **LLM:** one call writes the headline, top subjects, favorite book and why, 2–4 highlights and a
+   suggestion. Checked with Zod (`schemas/readingYear.js`); the favorite must be one of the year's
+   books. Invalid output gets one retry.
+4. **Backend:** saves the result in Reading Stats (`PUT /api/stats/me/reading-year`), and answers.
+
+A year with no books read gets a fixed answer (`favoriteBook: null`, no LLM call, not saved). A
+fallback answer is not saved, so the next request tries Groq again; a failed save still returns
+the answer. One live request uses one call and about 900 tokens. The mock builds the same answer
+from templates: the numbers from Reading Stats, the highest-rated book as the favorite.
+
+### Errors
+
 Errors use the shared `{ error, details? }` format: 400 invalid input, 401 missing or invalid
 token, 502 the AI's output was still invalid after one retry or a service answered
-unexpectedly, 503 a service it needs is down or the request took over 30 seconds.
+unexpectedly, 503 a service it needs is down (Reading Year needs Reading Stats) or the request
+took over 30 seconds.
 
 ## How the concierge works
 
@@ -73,6 +102,8 @@ concierge user=1 +703ms done: mock mode, 3 picks, 0 LLM calls, 0 prompt + 0 comp
 
 It logs the tool arguments the LLM chose (a search's `q` can echo words from the request), counts
 and work IDs, but never the request itself, the user's notes or the token.
+My Reading Year logs the same way, as `reading-year user=1 …` (stats, saved or not, books read,
+the summary's favorite, the save).
 
 ## Modes
 
@@ -117,8 +148,9 @@ curl -X POST http://localhost:8080/api/ai/concierge -H "Authorization: Bearer $T
 
 `tests/ai.postman_collection.json` (repo root) logs in as `reader1`, then checks the concierge
 (201 with a `recommendationId` on each pick; the cached repeat keeps the same ids), 401 without
-or with an invalid token, and 400 for bad bodies. It needs the Recommendation service running,
-and passes in mock and live mode:
+or with an invalid token, and 400 for bad bodies; then My Reading Year (this year's answer, the
+repeat from the saved result, a year with no books, 400 for bad years, 401). It needs the
+Recommendation and Reading Stats services running, and passes in mock and live mode:
 
 ```
 npx newman run tests/ai.postman_collection.json

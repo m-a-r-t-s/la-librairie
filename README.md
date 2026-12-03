@@ -19,7 +19,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | Monolith (core backend) | [`monolith/`](code/backend/monolith/) | JWT auth with roles, shelves, reading history, admin moderation | Martha | Running |
 | API gateway | [`gateway/`](code/backend/gateway/) | Single entry point (port 8080): routing, JWT check, request IDs, metrics reporting | Martha | Running |
 | GraphQL service | [`graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and the Catalog; role-protected mutations | Martha | Running |
-| AI service | [`ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Running: concierge (Groq or mock), saves picks to the Recommendation service; Reading Year next |
+| AI service | [`ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Running: concierge and My Reading Year (Groq or mock); saves picks to the Recommendation service and Reading Years to Reading Stats |
 | Catalog service | [`catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia); the only writer of the books cache | Faiz (extraction: Jacob) | Running: search, details, batch lookup; timeouts and retries; Google Books fallback; Wikipedia author summaries |
 | Recommendation service | [`recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions; accepting adds the book to a shelf | Jacob | Running: list, accept, reject; saves picks for the AI service |
 | Reading Stats service | [`reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
@@ -327,7 +327,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `newman-graphql.png`: the GraphQL collection through the gateway, all assertions passing
 - `newman-admin.png`: admin moderation and the moderation log through the gateway, all assertions passing
 - `newman-history.png`: reading history and its access rules (401, 404, admin) against the local stack, all assertions passing
-- `newman-ai.png`: the AI Reading Concierge through the gateway (mock mode): picks saved as recommendations, the cached repeat with the same recommendation IDs, 401s and 400s; all 26 assertions passing
+- `newman-ai.png`: the AI service through the gateway (live mode, Groq): the Reading Concierge (picks saved as recommendations, the cached repeat, 401s and 400s) and My Reading Year (this year, the saved repeat, a year with no books, 400s, 401); 15 requests, all 43 assertions passing
 
 ## AI Use Statement
 

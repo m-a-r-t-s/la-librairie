@@ -202,7 +202,7 @@ from the token's `sub` and forwards the user's `Authorization` header to every s
 | Endpoint | Purpose | Response |
 |---|---|---|
 | `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain). `request`: 1–500 characters | **201** when this request saved picks: `{ followUpQuestion: null, picks: [{ recommendationId, workId, explanation, book: Book }], toolsUsed, mode, saved: true, cached: false }`. **200** for everything else: no picks (`{ followUpQuestion, picks: [], message?, … saved: false }`: request too vague, or no new matches); a cached answer (`cached: true`, the same picks and `recommendationId`s as before); or picks that could not be saved because the Recommendation service is down (`saved: false`, picks without `recommendationId`, so they can be shown but not accepted) |
-| `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain). `year`: 2000 to the current year | **200** `{ year, stats: { booksRead, pagesRead, averageRating }, headline, topSubjects, favoriteBook: { workId, title, why }, highlights, suggestionForNextYear, mode, cached }` |
+| `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain). `year`: 2000 to the current year | **200** `{ year, stats: { booksRead, pagesRead, averageRating }, headline, topSubjects, favoriteBook: { workId, title, why }, highlights, suggestionForNextYear, mode, cached }`. A year with no books read: `favoriteBook: null`, empty `topSubjects` and `highlights`, a fixed headline (no LLM call, not saved) |
 
 This replaces `POST /api/users/{userId}/recommendations` from Weekly Report 2: the user now comes
 from the token, and `/api/ai/*` keeps the gateway's routing simple (`/api/users/*` is the monolith).
@@ -222,13 +222,16 @@ from the token, and `/api/ai/*` keeps the gateway's routing simple (`/api/users/
   (`POST /internal/recommendations`) → response. The Recommendation service is optional for the
   concierge: if it is down, rejected books can't be excluded and picks aren't saved
   (`saved: false`), but the user still gets an answer.
-- **Reading Year chain:** `GET /api/stats/me/reading-year` first; if a saved result exists and its
-  `stats` still match `GET /api/stats/me`, return it with `cached: true` and **no LLM call**.
-  Otherwise history (monolith, `status=read`) + stats → one LLM call → validate (the favorite book
-  must be one of the user's read books) → `PUT /api/stats/me/reading-year` → response.
+- **Reading Year chain:** `GET /api/stats/me` and `GET /api/stats/me/reading-year`; if a result
+  was saved in the same `mode` and its `stats` (books, pages, average rating) still match, return
+  it with `cached: true` and **no LLM call**. Otherwise the books read that year (monolith history,
+  `status=read`, counted like Reading Stats: last updated in that year, each book once) → one LLM
+  call → validate (the favorite book must be one of those books) → `PUT
+  /api/stats/me/reading-year` → response. A fallback answer is not saved, and a failed save still
+  returns the answer. Reading Stats is required: if it is down, 503.
 - **Errors:** 400 invalid body; 401 no or invalid token; 502 the LLM's output was still invalid
   after one retry, or a service answered unexpectedly; 503 a service it needs is down (for
-  the concierge: the monolith or the Catalog), or the whole request took over 30 s. Nothing is saved on an error.
+  the concierge: the monolith or the Catalog; for Reading Year: the monolith or Reading Stats), or the whole request took over 30 s. Nothing is saved on an error.
 - **Concierge cache (cost control):** the same user sending the same request (case and spacing
   ignored) with unchanged shelves within 10 minutes gets the previous answer with `cached: true`
   and no LLM calls. Any change to the user's shelves, or rejecting a pick, gives a fresh answer;
