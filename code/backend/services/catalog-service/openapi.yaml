@@ -5,7 +5,7 @@ info:
   description: >
     Book search and details from Open Library, normalized into one Book format and cached in
     PostgreSQL. The Catalog is the only service that writes to the books table; the monolith
-    only reads it (docs/contracts.md, section 5). Open Library gets 3 s and one retry (on 5xx or
+    only reads it (docs/contracts.md, section 5). Open Library gets 6 s and one retry (on 5xx or
     network errors); if search still fails it falls back to Google Books. Book details add a
     description (Open Library, else Google Books) and an author summary from Wikipedia.
     Phase III specification.
@@ -367,7 +367,7 @@ components:
             $ref: '#/components/schemas/Error'
           example: { error: 'Open Library is unavailable. Please try again later.' }
     UpstreamTimeout:
-      description: Open Library didn't answer within 3 s (book not cached yet)
+      description: Open Library didn't answer within 6 s (book not cached yet)
       content:
         application/json:
           schema:
@@ -381,7 +381,7 @@ components:
             $ref: '#/components/schemas/Error'
           example: { error: 'Book search is unavailable (Open Library and Google Books). Please try again later.' }
     SearchTimeout:
-      description: Open Library failed and Google Books didn't answer within 3 s
+      description: Open Library failed and Google Books didn't answer in time (a search stops at 7 s)
       content:
         application/json:
           schema:

@@ -124,6 +124,7 @@ services:
       PORT: 3000
       MONOLITH_URL: http://monolith:3000
       CATALOG_URL: http://catalog-service:3000
+      RECOMMENDATION_URL: http://recommendation-service:3000
       AI_MOCK: ${AI_MOCK:-true}
       LLM_PROVIDER: ${LLM_PROVIDER:-groq}
       LLM_MODEL: ${LLM_MODEL:-}

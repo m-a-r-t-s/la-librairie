@@ -1,13 +1,14 @@
 // Low-level client for the Open Library API (knows nothing about our database).
 // Timeouts and retries as agreed in docs/contracts.md, section 5:
-//   3 s per request; one retry after 300 ms, only on 5xx or network errors (a timeout has already
-//   used its 3 s). After that it throws: 504 for a timeout, 503 otherwise. The caller decides
-//   whether to fall back to Google Books.
+//   6 s per request; one retry after 300 ms, only on 5xx or network errors (a timeout has already
+//   used its 6 s). After that it throws: 504 for a timeout, 503 otherwise. The caller decides
+//   whether to fall back to Google Books, and can pass a deadline that no attempt runs past.
+//   Open Library's searches often take 2-3.5 s, so 6 s keeps them from timing out.
 const { ApiError } = require('../helpers/errors');
 const { getJson: get, transient } = require('./http');
 
 const BASE_URL = (process.env.OPEN_LIBRARY_URL || 'https://openlibrary.org').replace(/\/+$/, '');
-const TIMEOUT_MS = 3000;
+const TIMEOUT_MS = 6000;
 const RETRY_DELAY_MS = 300;
 const SEARCH_FIELDS = 'key,title,author_name,cover_i,first_publish_year,subject,number_of_pages_median';
 
@@ -31,8 +32,8 @@ async function getJson(path, params = {}, { deadline } = {}) {
 
 // Search works
 // Returns the raw "docs" array from Open Library
-async function searchWorks({ q, author, subject, limit }) {
-  const data = await getJson('/search.json', { q, author, subject, limit, fields: SEARCH_FIELDS });
+async function searchWorks({ q, author, subject, limit }, { deadline } = {}) {
+  const data = await getJson('/search.json', { q, author, subject, limit, fields: SEARCH_FIELDS }, { deadline });
   return data?.docs ?? [];
 }
 

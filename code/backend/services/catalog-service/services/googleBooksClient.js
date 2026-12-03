@@ -55,10 +55,10 @@ const fromVolume = (v) => {
 };
 
 /** Search with the same terms as our search endpoint. Throws ApiError 504 (timeout) or 502. */
-async function searchVolumes({ q, author, subject, limit }) {
+async function searchVolumes({ q, author, subject, limit }, { deadline } = {}) {
   const parts = [q, author && `inauthor:${quote(author)}`, subject && `subject:${quote(subject)}`].filter(Boolean);
   try {
-    return (await volumes(parts.join(' '), limit)).map(fromVolume);
+    return (await volumes(parts.join(' '), limit, { deadline })).map(fromVolume);
   } catch (err) {
     console.error(`Google Books search failed: ${err.message}`);
     throw err.kind === 'timeout'
