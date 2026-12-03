@@ -17,6 +17,9 @@ module.exports = {
   recommendationUrl: trimSlash(process.env.RECOMMENDATION_URL || 'http://localhost:3003'),
   // My Reading Year: the user's yearly stats, and where the result is saved (a cache)
   readingStatsUrl: trimSlash(process.env.READING_STATS_URL || 'http://localhost:3004'),
+  // AI usage events for the admin dashboard (contracts, section 7); METRICS_ENABLED=false turns them off
+  metricsUrl: trimSlash(process.env.METRICS_URL || 'http://localhost:3005'),
+  metricsEnabled: process.env.METRICS_ENABLED !== 'false',
   mode,
   provider: process.env.LLM_PROVIDER || 'groq',
   // A Groq production model that supports tool calling and strict JSON-schema output
