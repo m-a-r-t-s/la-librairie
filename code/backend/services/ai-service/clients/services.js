@@ -1,4 +1,4 @@
-// HTTP client for the other La LibrAIrie services (Monolith, Catalog and Recommendation).
+// HTTP client for the other La LibrAIrie services (Monolith, Catalog, Recommendation and Reading Stats).
 // The AI service never touches a database or Open Library itself: it only calls these APIs,
 // always with the signed-in user's own token (contracts, section 2), so each service still
 // checks who is asking.
@@ -66,6 +66,22 @@ const getRejectedRecommendations = (auth) =>
     auth, params: { status: 'rejected' },
   });
 
+// Reading Stats: GET /api/stats/me?year= (the user's numbers for that year:
+// { year, booksRead, pagesRead, averageRating, topSubjects, monthly })
+const getStats = (year, auth) =>
+  getJson('The reading stats service', config.readingStatsUrl, '/api/stats/me', { auth, params: { year } });
+
+// Reading Stats: GET /api/stats/me/reading-year?year= (the saved My Reading Year; 404 if none yet)
+const getSavedReadingYear = (year, auth) =>
+  getJson('The reading stats service', config.readingStatsUrl, '/api/stats/me/reading-year', { auth, params: { year } });
+
+// Reading Stats: PUT /api/stats/me/reading-year?year= (saves the result for the token's user)
+const saveReadingYear = (year, result, auth) =>
+  requestJson('The reading stats service', config.readingStatsUrl, '/api/stats/me/reading-year', {
+    auth, params: { year }, method: 'PUT', body: result,
+  });
+
 module.exports = {
   getReadingHistory, searchBooks, getBookDetails, saveRecommendations, getRejectedRecommendations,
+  getStats, getSavedReadingYear, saveReadingYear,
 };

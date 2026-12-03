@@ -38,5 +38,5 @@ app.listen(config.port, () => {
   console.log(`La LibrAIrie AI service listening on port ${config.port} (${llm.mode} mode`
     + `${llm.mode === 'live' ? `, ${config.provider} ${config.model}` : ''})`);
   console.log(`Monolith: ${config.monolithUrl}, Catalog: ${config.catalogUrl}, `
-    + `Recommendation: ${config.recommendationUrl}`);
+    + `Recommendation: ${config.recommendationUrl}, Reading Stats: ${config.readingStatsUrl}`);
 });
