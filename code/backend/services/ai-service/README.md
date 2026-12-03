@@ -8,7 +8,9 @@ sections 2 and 6).
 **Status:** both chains work end to end in **live mode** (Groq) and **mock mode**, with a
 fallback to mock when Groq fails. The AI Reading Concierge saves its picks through the
 Recommendation service and never suggests a book the user rejected; My Reading Year saves its
-result in Reading Stats. Next: AI usage metrics (Weekly Report 2, E.5).
+result in Reading Stats. Every chain run is reported to the Metrics service for the admin
+dashboard's AI usage chart, and the service has a Kubernetes manifest
+(`deploy/k8s/local/28-ai-service.yaml`).
 
 ## Endpoints
 
@@ -120,12 +122,40 @@ e.g. `LLM_BASE_URL=http://127.0.0.1:9`: requests then answer with `"mode": "fall
 Groq's free tier allows 30 requests and 8,000 tokens per minute. One live concierge request uses
 about 4 LLM calls and 5,000–6,000 tokens, so back-to-back requests may hit the limit and fall back.
 
+## Usage metrics
+
+After each chain run, the service posts one event to the Metrics service
+(`POST /internal/metrics/ai` on `METRICS_URL`, docs/contracts.md section 7), which the admin
+dashboard reads through `GET /api/metrics/summary` and `/api/metrics/timeseries`:
+
+```
+{ "chain": "concierge", "model": "openai/gpt-oss-120b", "mock": false, "ok": true,
+  "durationMs": 3546, "promptTokens": 2636, "completionTokens": 378, "timestamp": "..." }
+```
+
+| Field | Meaning |
+|---|---|
+| `chain` | `concierge` or `reading-year` |
+| `model` | the configured model in live mode; `null` in mock mode |
+| `mock` | `true` when the mock client answered (mock mode, or a fallback after Groq failed) |
+| `ok` | `false` when the chain failed (an error answer, or the 30 s limit) |
+| `promptTokens`, `completionTokens` | the whole request's Groq tokens; 0 for an answer from the concierge cache or a saved Reading Year |
+
+Requests rejected before the chain starts (401, 400) are not chain runs and are not reported.
+Reporting never slows or breaks an answer: it isn't awaited (500 ms timeout), and if Metrics is
+unreachable, reporting pauses for 30 s and logs one warning a minute. `METRICS_ENABLED=false`
+turns it off (`clients/metrics.js`, `runChain` in `chains/runner.js`).
+
 ## Run it
 
 With Docker Compose it starts with the rest of the stack (from `code/`: `docker compose up --build`)
 in mock mode, reachable through the gateway at http://localhost:8080/api/ai/concierge. For live
 mode, set `AI_MOCK=false` and `LLM_API_KEY` in `code/.env` (get a free key at
 https://console.groq.com; never commit it).
+
+On Kubernetes (minikube), see `deploy/k8s/README.md`: build the image with
+`minikube image build -t la-librairie/ai-service:dev code/backend/services/ai-service`. It runs in
+mock mode unless the Secret has `LLM_API_KEY` and the ConfigMap sets `AI_MOCK: "false"`.
 
 Without Docker (the monolith must be running; without the Recommendation service on
 `RECOMMENDATION_URL` the concierge still answers, with `saved: false`):
