@@ -6,9 +6,10 @@ const config = require('./config');
 const { createLLMClient } = require('./llm');
 const { MockLLMClient } = require('./llm/mockLLMClient');
 const { runConcierge } = require('./chains/concierge');
+const { runReadingYear } = require('./chains/readingYear');
 const { requireAuth } = require('./helpers/jwtAuth');
 const { asyncHandler, notFound, errorHandler } = require('./helpers/errors');
-const { parseConciergeBody } = require('./helpers/validation');
+const { parseConciergeBody, parseReadingYearBody } = require('./helpers/validation');
 
 const llm = createLLMClient();
 const mock = llm.mode === 'mock' ? llm : new MockLLMClient();   // the fallback when the provider fails
@@ -29,6 +30,13 @@ app.post('/api/ai/concierge', requireAuth(), asyncHandler(async (req, res) => {
   // 201 when this request saved picks as recommendations; 200 for everything else
   // (a follow-up question, no matches, a cached answer, or picks that could not be saved)
   res.status(answer.saved && !answer.cached ? 201 : 200).json(answer);
+}));
+
+// My Reading Year (fixed chain, one LLM call). The user comes from the token.
+app.post('/api/ai/reading-year', requireAuth(), asyncHandler(async (req, res) => {
+  const year = parseReadingYearBody(req.body);
+  const user = { userId: req.user.id, auth: req.get('Authorization') };
+  res.json(await runReadingYear(llm, mock, user, year));
 }));
 
 app.use(notFound);

@@ -17,7 +17,7 @@ const config = require('../config');
 const services = require('../clients/services');
 const { ApiError } = require('../helpers/errors');
 const { rankingSchema, describeIssues, WORK_ID } = require('../schemas/concierge');
-const { ProviderUnavailableError } = require('../llm/errors');
+const { createRunner, withTimeout } = require('./runner');
 const { createTools } = require('./tools');
 const cache = require('./conciergeCache');
 const { stepLogger } = require('./stepLog');
@@ -109,27 +109,6 @@ async function savePicks(request, picks, auth) {
     console.error(`Saving picks failed: ${err.message}`);
     return null;
   }
-}
-
-// Runs one LLM step, switching to the mock client for the rest of the request if the provider fails
-function createRunner(llm, mock) {
-  const state = { mode: llm.mode, usage: { calls: 0, promptTokens: 0, completionTokens: 0 } };
-  async function call(method, input) {
-    if (state.mode === 'fallback') return mock[method](input);
-    try {
-      return await llm[method]({ ...input, usage: state.usage });
-    } catch (err) {
-      if (err instanceof ApiError) throw err;            // e.g. a service it called through a tool is down
-      if (!(err instanceof ProviderUnavailableError)) {
-        console.error('LLM provider error:', err.message);
-        throw new ApiError(502, 'The AI provider returned an error. Please try again.');
-      }
-      console.warn(`LLM provider unavailable (${err.message}); finishing this request with the mock client`);
-      state.mode = 'fallback';
-      return mock[method](input);
-    }
-  }
-  return { call, state };
 }
 
 // Step 4: ask the LLM to rank, validate its output, retry once with the problems
@@ -238,19 +217,7 @@ async function recommend(llm, mock, { userId, auth }, request) {
 }
 
 // Whole-request time limit (30 seconds in the Phase II design)
-async function runConcierge(llm, mock, user, request) {
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => reject(new ApiError(503, 'The concierge took too long to answer. Please try again.')),
-      config.requestTimeoutMs
-    );
-  });
-  try {
-    return await Promise.race([recommend(llm, mock, user, request), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const runConcierge = (llm, mock, user, request) =>
+  withTimeout(recommend(llm, mock, user, request), 'The concierge took too long to answer. Please try again.');
 
 module.exports = { runConcierge, summarizeHistory, getRejectedWorkIds };
