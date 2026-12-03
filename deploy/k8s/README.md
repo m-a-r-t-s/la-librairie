@@ -30,6 +30,7 @@ minikube image build -t la-librairie/catalog-service:dev code/backend/services/c
 minikube image build -t la-librairie/metrics-service:dev code/backend/services/metrics-service
 minikube image build -t la-librairie/reading-stats-service:dev code/backend/services/reading-stats-service
 minikube image build -t la-librairie/recommendation-service:dev code/backend/services/recommendation-service
+minikube image build -t la-librairie/ai-service:dev code/backend/services/ai-service
 
 # Everything else
 kubectl apply -f deploy/k8s/local/
