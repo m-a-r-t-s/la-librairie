@@ -327,7 +327,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `newman-graphql.png`: the GraphQL collection through the gateway, all assertions passing
 - `newman-admin.png`: admin moderation and the moderation log through the gateway, all assertions passing
 - `newman-history.png`: reading history and its access rules (401, 404, admin) against the local stack, all assertions passing
-- `newman-ai.png`: the AI Reading Concierge through the gateway (mock mode): picks saved as recommendations, the cached repeat with the same recommendation IDs, 401s and 400s; all 26 assertions passing
+- `newman-ai.png`: the AI service through the gateway (live mode, Groq): the Reading Concierge (picks saved as recommendations, the cached repeat, 401s and 400s) and My Reading Year (this year, the saved repeat, a year with no books, 400s, 401); 15 requests, all 43 assertions passing
 
 ## AI Use Statement
 
