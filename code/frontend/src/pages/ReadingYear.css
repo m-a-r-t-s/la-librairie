@@ -60,3 +60,22 @@
 @media (max-width: 420px) {
   .ry-favorite { flex-direction: column; }
 }
+
+/* Where the summary came from */
+.ry-summary-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ry-badge {
+  font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  border-radius: 999px; padding: 2px 9px; background: var(--accent); color: #fff; white-space: nowrap;
+}
+.ry-badge--muted { background: var(--accent-soft); color: var(--accent-dark); }
+.ry-note { margin-top: -6px; }
+.ry-saved { margin: 4px 0 0; font-size: 0.9rem; }
+
+/* No books read that year */
+.ry-empty p { margin: 0 0 12px; }
+.ry-empty p:last-child { margin-bottom: 0; }
+
+/* Can't be made right now */
+.ry-unavailable p { margin: 0 0 8px; }
+.ry-unavailable p:last-child { margin-bottom: 0; }
+.ry-unavailable-title { font-weight: 700; }
