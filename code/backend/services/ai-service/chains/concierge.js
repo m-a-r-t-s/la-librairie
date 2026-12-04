@@ -17,7 +17,7 @@ const config = require('../config');
 const services = require('../clients/services');
 const { ApiError } = require('../helpers/errors');
 const { rankingSchema, describeIssues, WORK_ID } = require('../schemas/concierge');
-const { createRunner, withTimeout } = require('./runner');
+const { createRunner, runChain } = require('./runner');
 const { createTools } = require('./tools');
 const cache = require('./conciergeCache');
 const { stepLogger } = require('./stepLog');
@@ -124,7 +124,7 @@ async function rankWithRetry(call, input) {
   throw new ApiError(502, 'The AI returned an invalid response. Please try again.', problems);
 }
 
-async function recommend(llm, mock, { userId, auth }, request) {
+async function recommend(llm, mock, { userId, auth }, request, runState) {
   const log = stepLogger(userId);
   // Step 1: history, with the user's token (the monolith only shows a user their own history)
   const { status, body } = await services.getReadingHistory(userId, { excludeShelved: true }, auth);
@@ -153,7 +153,7 @@ async function recommend(llm, mock, { userId, auth }, request) {
 
   const { tools, toolsUsed, seenWorkIds, markUsed } = createTools(userId, auth, log);
   markUsed('getReadingHistory');
-  const { call, state } = createRunner(llm, mock);
+  const { call, state } = createRunner(llm, mock, runState);
 
   const result = async (followUpQuestion, picks, message) => {
     const savedPicks = picks.length ? await savePicks(request, picks, auth) : null;
@@ -216,8 +216,9 @@ async function recommend(llm, mock, { userId, auth }, request) {
   return result(null, picks);
 }
 
-// Whole-request time limit (30 seconds in the Phase II design)
+// Whole-request time limit (30 seconds in the Phase II design), and one AI usage event for Metrics
 const runConcierge = (llm, mock, user, request) =>
-  withTimeout(recommend(llm, mock, user, request), 'The concierge took too long to answer. Please try again.');
+  runChain('concierge', llm, 'The concierge took too long to answer. Please try again.',
+    (state) => recommend(llm, mock, user, request, state));
 
 module.exports = { runConcierge, summarizeHistory, getRejectedWorkIds };

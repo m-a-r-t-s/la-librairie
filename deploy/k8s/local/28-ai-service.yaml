@@ -1,0 +1,74 @@
+# AI service: the Reading Concierge and My Reading Year chains; the only service with the LLM key.
+# Owner: Jacob
+# Image: minikube image build -t la-librairie/ai-service:dev code/backend/services/ai-service
+# Mock mode by default (AI_MOCK in the ConfigMap), so it runs without a key. For live mode, put a
+# Groq key in LLM_API_KEY (secrets.env) and set AI_MOCK to "false" in the ConfigMap.
+# Stateless apart from a 10-minute concierge answer cache, which is per pod (a request that lands
+# on the other replica just runs the chain again), so it runs 2 replicas behind one Service.
+# It reaches the monolith, Catalog, Recommendation, Reading Stats and Metrics by Service name.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-service
+  namespace: la-librairie
+  labels:
+    app: ai-service
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ai-service
+  template:
+    metadata:
+      labels:
+        app: ai-service
+        app.kubernetes.io/part-of: la-librairie
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                         # the "node" user of the node:22-alpine image
+      containers:
+      - name: ai-service
+        image: la-librairie/ai-service:dev
+        imagePullPolicy: IfNotPresent           # use the image built in minikube; don't look on Docker Hub
+        ports:
+        - containerPort: 3000
+        envFrom:
+        - configMapRef:
+            name: la-librairie-config           # service URLs, AI_MOCK, LLM_PROVIDER, LLM_MODEL, PORT ...
+        env:
+        - name: JWT_SECRET
+          valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: JWT_SECRET } }
+        - name: LLM_API_KEY                     # empty or missing: mock mode
+          valueFrom: { secretKeyRef: { name: la-librairie-secrets, key: LLM_API_KEY, optional: true } }
+        readinessProbe:                         # ready for traffic? (/health needs no other service)
+          httpGet: { path: /health, port: 3000 }
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:                          # still alive? (restarts the container if not)
+          httpGet: { path: /health, port: 3000 }
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          failureThreshold: 3
+        resources:                              # mostly waiting on the LLM and other services
+          requests: { cpu: 50m, memory: 64Mi }
+          limits: { cpu: 250m, memory: 256Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-service
+  namespace: la-librairie
+  labels:
+    app: ai-service
+    app.kubernetes.io/part-of: la-librairie
+spec:
+  type: ClusterIP                               # internal only; reached through the gateway (AI_URL)
+  selector:
+    app: ai-service
+  ports:
+  - port: 3000
+    targetPort: 3000

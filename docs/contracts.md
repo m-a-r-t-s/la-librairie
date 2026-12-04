@@ -302,6 +302,11 @@ routes `/internal/*`, so users can't post fake traffic.
 | `POST /internal/metrics/requests` | gateway, after each response | `{ requestId, service, method, path, status, durationMs, timestamp }` |
 | `POST /internal/metrics/ai` | ai-service, after each chain | `{ chain, model, mock, ok, durationMs, promptTokens, completionTokens, timestamp }` |
 
+✅ **Built (Jacob).** One AI event per chain run: `chain` is `concierge` or `reading-year`; `mock` is
+true when the mock client answered (mock mode, or a fallback after the provider failed); `model` is
+null in mock mode; `ok: false` for a failed run. A cached concierge answer or saved Reading Year is
+reported with 0 tokens. Requests rejected before the chain (400, 401) are not reported.
+
 **Dashboard reads** (through the gateway, `admin` only):
 
 | Endpoint | Purpose |

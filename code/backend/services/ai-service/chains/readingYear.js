@@ -16,7 +16,7 @@ const services = require('../clients/services');
 const { ApiError } = require('../helpers/errors');
 const { readingYearSchema } = require('../schemas/readingYear');
 const { describeIssues } = require('../schemas/concierge');
-const { createRunner, withTimeout } = require('./runner');
+const { createRunner, runChain } = require('./runner');
 const { stepLogger } = require('./stepLog');
 
 // The numbers the answer is based on; a saved answer is reused only while they still match
@@ -66,7 +66,7 @@ async function summarizeWithRetry(call, { year, stats, books }) {
   throw new ApiError(502, 'The AI returned an invalid response. Please try again.', problems);
 }
 
-async function summarize(llm, mock, { userId, auth }, year) {
+async function summarize(llm, mock, { userId, auth }, year, runState) {
   const log = stepLogger(userId, 'reading-year');
 
   // Step 1: the stats and the saved result
@@ -122,7 +122,7 @@ async function summarize(llm, mock, { userId, auth }, year) {
   }
 
   // Step 3: one LLM call
-  const { call, state } = createRunner(llm, mock);
+  const { call, state } = createRunner(llm, mock, runState);
   const output = await summarizeWithRetry(call, { year, stats, books });
   const favorite = books.find((b) => b.workId === output.favoriteBook.workId);
   log(`step 3 summary: favorite ${favorite.workId}, ${output.highlights.length} highlights (${state.mode} mode)`);
@@ -156,6 +156,7 @@ async function summarize(llm, mock, { userId, auth }, year) {
 }
 
 const runReadingYear = (llm, mock, user, year) =>
-  withTimeout(summarize(llm, mock, user, year), 'My Reading Year took too long to answer. Please try again.');
+  runChain('reading-year', llm, 'My Reading Year took too long to answer. Please try again.',
+    (state) => summarize(llm, mock, user, year, state));
 
 module.exports = { runReadingYear, booksReadIn, sameStats };
