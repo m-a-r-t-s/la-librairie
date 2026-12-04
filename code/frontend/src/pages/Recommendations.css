@@ -64,3 +64,16 @@
   .rec-pick { flex-direction: column; }
   .rec-cover { width: 96px; height: 144px; }
 }
+
+/* Accept / reject */
+.rec-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 12px; }
+.rec-accept, .rec-reject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rec-select { padding: 7px 10px; max-width: 220px; }
+.rec-action-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.92rem; }
+.rec-decision { margin: 12px 0 0; padding: 8px 12px; border-radius: 8px; background: #f4f2ee; color: var(--muted); font-weight: 700; }
+.rec-decision--accepted { background: #e4f1ea; color: #2f6b4f; }
+.rec-unsaved { margin: 12px 0 0; font-size: 0.92rem; }
+.rec-visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}

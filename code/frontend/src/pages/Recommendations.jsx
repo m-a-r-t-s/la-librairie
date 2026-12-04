@@ -6,8 +6,15 @@
 //                                           explanation, book }], message?, mode, saved, cached }
 // A live answer takes a few seconds (several LLM calls and Catalog searches), so the page shows
 // what is happening while it waits.
+//
+// Each pick can be accepted onto one of the reader's shelves, or rejected (Recommendation service):
+//   GET   /api/shelves                                         -> the shelves to choose from
+//   PATCH /api/recommendations/{id} { status: "accepted", shelfId }
+//   PATCH /api/recommendations/{id} { status: "rejected", reason: "notInterested" | "notNow" }
+// A rejected book is never suggested again ("not now": not for 14 days).
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
 import './Recommendations.css';
 
@@ -23,10 +30,31 @@ export default function Recommendations() {
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState(null);     // the concierge's last answer
   const [error, setError] = useState(null);       // { message, details }
+  const [shelves, setShelves] = useState(null);   // null until loaded; accepting needs them
+  const [shelvesError, setShelvesError] = useState(null);
+  const [decisions, setDecisions] = useState({});  // recommendationId -> { status, shelfName?, reason? }
   const controller = useRef(null);
 
   // Leaving the page cancels a request that is still running
   useEffect(() => () => controller.current?.abort(), []);
+
+  const loadShelves = useCallback(async () => {
+    try {
+      const data = await apiFetch('/api/shelves');
+      setShelves(data.shelves);
+      setShelvesError(null);
+    } catch (err) {
+      setShelvesError(err.message);
+    }
+  }, []);
+  useEffect(() => { loadShelves(); }, [loadShelves]);
+
+  /** Accepts or rejects one pick; throws the server's error so the card can show it. */
+  const decide = async (recommendationId, change) => {
+    const updated = await apiFetch(`/api/recommendations/${recommendationId}`, { method: 'PATCH', body: change });
+    const shelfName = change.shelfId ? shelves.find((sh) => sh.id === change.shelfId)?.name : undefined;
+    setDecisions((d) => ({ ...d, [recommendationId]: { status: updated.status, reason: updated.reason, shelfName } }));
+  };
 
   const ask = async (text) => {
     const trimmed = text.trim();
@@ -73,7 +101,17 @@ export default function Recommendations() {
         </div>
       )}
 
-      {answer && !asking && <Answer answer={answer} onAskAgain={(text) => { setRequest(text); ask(text); }} />}
+      {answer && !asking && (
+        <Answer
+          answer={answer}
+          shelves={shelves}
+          shelvesError={shelvesError}
+          onRetryShelves={loadShelves}
+          decisions={decisions}
+          onDecide={decide}
+          onAskAgain={(text) => { setRequest(text); ask(text); }}
+        />
+      )}
     </div>
   );
 }
@@ -116,7 +154,7 @@ function RequestForm({ value, onChange, onSubmit, disabled }) {
   );
 }
 
-function Answer({ answer, onAskAgain }) {
+function Answer({ answer, shelves, shelvesError, onRetryShelves, decisions, onDecide, onAskAgain }) {
   const { picks, followUpQuestion, message } = answer;
 
   if (!picks.length) {
@@ -143,8 +181,22 @@ function Answer({ answer, onAskAgain }) {
         </h2>
         <AnswerBadges answer={answer} />
       </div>
+      {shelvesError && (
+        <div className="notice notice--error" role="alert">
+          Your shelves could not be loaded, so picks can’t be added yet: {shelvesError}{' '}
+          <button type="button" className="link-button" onClick={onRetryShelves}>Try again</button>
+        </div>
+      )}
       <ul className="rec-picks">
-        {picks.map((p) => <PickCard key={p.workId} pick={p} />)}
+        {picks.map((p) => (
+          <PickCard
+            key={p.workId}
+            pick={p}
+            shelves={shelves}
+            decision={p.recommendationId ? decisions[p.recommendationId] : null}
+            onDecide={(change) => onDecide(p.recommendationId, change)}
+          />
+        ))}
       </ul>
       <p className="rec-again">
         <button type="button" className="link-button" onClick={() => onAskAgain(answer.request)}>Ask again</button>
@@ -164,7 +216,7 @@ function AnswerBadges({ answer }) {
   );
 }
 
-function PickCard({ pick }) {
+function PickCard({ pick, shelves, decision, onDecide }) {
   const { book, explanation } = pick;
   const meta = [book.authors?.join(', '), book.firstPublishYear, book.pageCount && `${book.pageCount} pages`]
     .filter(Boolean).join(' · ');
@@ -179,7 +231,97 @@ function PickCard({ pick }) {
         <h3 className="rec-pick-title">{book.title}</h3>
         {meta && <p className="muted rec-pick-meta">{meta}</p>}
         <p className="rec-why"><strong>Why:</strong> {explanation}</p>
+        {decision
+          ? <Decision decision={decision} />
+          : <PickActions pick={pick} shelves={shelves} onDecide={onDecide} />}
       </div>
     </li>
+  );
+}
+
+const REJECTED_TEXT = {
+  notInterested: 'Not interested. It won’t be suggested again.',
+  notNow: 'Not now. It won’t be suggested for the next 14 days.',
+};
+
+function Decision({ decision }) {
+  if (decision.status === 'accepted') {
+    return (
+      <p className="rec-decision rec-decision--accepted" role="status">
+        ✓ Added to {decision.shelfName ? <strong>{decision.shelfName}</strong> : 'your shelf'}.{' '}
+        <Link to="/shelves">Open My Shelves</Link>
+      </p>
+    );
+  }
+  return <p className="rec-decision" role="status">{REJECTED_TEXT[decision.reason] || 'Rejected.'}</p>;
+}
+
+// A 409 means either the book is already on that shelf (the monolith; the pick stays open, so
+// another shelf can be chosen) or the pick was already decided (the Recommendation service)
+function friendlyError(err, pick, shelf) {
+  if (err.status === 409 && /already on shelf/i.test(err.message)) {
+    return `“${pick.book.title}” is already on ${shelf ? `“${shelf.name}”` : 'that shelf'}. Choose another shelf, or reject it.`;
+  }
+  const decided = err.status === 409 && err.message.match(/was already (accepted|rejected)/i);
+  if (decided) return `You already ${decided[1].toLowerCase()} this pick.`;
+  return err.message;
+}
+
+function PickActions({ pick, shelves, onDecide }) {
+  const [shelfId, setShelfId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Picks the Recommendation service could not save have no id, so they can't be accepted or rejected
+  if (!pick.recommendationId) {
+    return <p className="muted rec-unsaved">This pick couldn’t be saved, so it can’t be added to a shelf right now.</p>;
+  }
+  if (shelves === null) return null;   // still loading, or failed (the message above the picks says so)
+  if (!shelves.length) {
+    return (
+      <p className="muted rec-unsaved">
+        <Link to="/shelves">Create a shelf</Link> to add this book to it.
+      </p>
+    );
+  }
+
+  const chosen = shelfId || String(shelves[0].id);
+  const run = async (change) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onDecide(change);
+    } catch (err) {
+      setError(friendlyError(err, pick, shelves.find((sh) => sh.id === change.shelfId)));
+      setBusy(false);
+    }
+  };
+
+  const selectId = `rec-shelf-${pick.recommendationId}`;
+  return (
+    <div className="rec-actions">
+      <div className="rec-accept">
+        <label className="rec-visually-hidden" htmlFor={selectId}>Shelf for {pick.book.title}</label>
+        <select id={selectId} className="input rec-select" value={chosen} disabled={busy}
+          onChange={(ev) => setShelfId(ev.target.value)}>
+          {shelves.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
+        </select>
+        <button type="button" className="button button--primary" disabled={busy}
+          onClick={() => run({ status: 'accepted', shelfId: Number(chosen) })}>
+          Add to shelf
+        </button>
+      </div>
+      <div className="rec-reject">
+        <button type="button" className="button button--ghost" disabled={busy}
+          onClick={() => run({ status: 'rejected', reason: 'notNow' })}>
+          Not now
+        </button>
+        <button type="button" className="button button--ghost" disabled={busy}
+          onClick={() => run({ status: 'rejected', reason: 'notInterested' })}>
+          Not interested
+        </button>
+      </div>
+      {error && <p className="rec-action-error" role="alert">{error}</p>}
+    </div>
   );
 }
