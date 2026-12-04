@@ -12,6 +12,12 @@
 //   PATCH /api/recommendations/{id} { status: "accepted", shelfId }
 //   PATCH /api/recommendations/{id} { status: "rejected", reason: "notInterested" | "notNow" }
 // A rejected book is never suggested again ("not now": not for 14 days).
+//
+// Earlier picks still waiting for a decision are listed below the answer:
+//   GET /api/recommendations?status=proposed
+// If the AI can't answer (the service is down, a service it needs is down, or it took over 30 s),
+// the page says so and offers to try again; the earlier picks still work. A "fallback" answer
+// (the LLM provider was busy) is marked, since it comes from the simpler backup recommender.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -19,6 +25,10 @@ import { apiFetch } from '../lib/api';
 import './Recommendations.css';
 
 const MAX_REQUEST = 500;   // the AI service accepts 1-500 characters
+const EARLIER_SHOWN = 5;   // earlier picks shown before "Show all"
+// No answer from the AI: unreachable (0), down or invalid output (502), a service it needs is
+// down (503), or too slow (504)
+const UNAVAILABLE = [0, 502, 503, 504];
 const EXAMPLES = [
   'Something like The Lord of the Rings but shorter',
   'A cozy mystery for a rainy weekend',
@@ -33,6 +43,7 @@ export default function Recommendations() {
   const [shelves, setShelves] = useState(null);   // null until loaded; accepting needs them
   const [shelvesError, setShelvesError] = useState(null);
   const [decisions, setDecisions] = useState({});  // recommendationId -> { status, shelfName?, reason? }
+  const [earlier, setEarlier] = useState(null);    // proposed picks from earlier requests
   const controller = useRef(null);
 
   // Leaving the page cancels a request that is still running
@@ -48,6 +59,17 @@ export default function Recommendations() {
     }
   }, []);
   useEffect(() => { loadShelves(); }, [loadShelves]);
+
+  // Not essential: if it fails, the section is simply not shown
+  const loadEarlier = useCallback(async () => {
+    try {
+      const data = await apiFetch('/api/recommendations?status=proposed');
+      setEarlier(data.recommendations);
+    } catch {
+      setEarlier(null);
+    }
+  }, []);
+  useEffect(() => { loadEarlier(); }, [loadEarlier]);
 
   /** Accepts or rejects one pick; throws the server's error so the card can show it. */
   const decide = async (recommendationId, change) => {
@@ -69,9 +91,10 @@ export default function Recommendations() {
         signal: controller.current.signal,
       });
       setAnswer({ ...data, request: trimmed });
+      loadEarlier();   // the previous answer's open picks move to "earlier"
     } catch (err) {
       if (err.name === 'AbortError') return;
-      setError({ message: err.message, details: err.details || [] });
+      setError({ message: err.message, details: err.details || [], status: err.status, request: trimmed });
     } finally {
       setAsking(false);
     }
@@ -94,12 +117,21 @@ export default function Recommendations() {
         </div>
       )}
 
-      {error && !asking && (
+      {error && !asking && (UNAVAILABLE.includes(error.status) ? (
+        <div className="notice notice--error rec-unavailable" role="alert">
+          <p className="rec-unavailable-title">The AI concierge can’t answer right now.</p>
+          <p>{error.message}</p>
+          <p>
+            <button type="button" className="button" onClick={() => ask(error.request)}>Try again</button>
+            {earlier?.length > 0 && <span className="rec-unavailable-hint">Your earlier picks below still work.</span>}
+          </p>
+        </div>
+      ) : (
         <div className="notice notice--error" role="alert">
           {error.message}
           {error.details.length > 0 && <ul>{error.details.map((d) => <li key={d}>{d}</li>)}</ul>}
         </div>
-      )}
+      ))}
 
       {answer && !asking && (
         <Answer
@@ -112,7 +144,46 @@ export default function Recommendations() {
           onAskAgain={(text) => { setRequest(text); ask(text); }}
         />
       )}
+
+      <EarlierPicks
+        // Not the picks the current answer already shows
+        recommendations={(earlier || []).filter((r) => !answer?.picks.some((p) => p.recommendationId === r.id))}
+        shelves={shelves}
+        decisions={decisions}
+        onDecide={decide}
+      />
     </div>
+  );
+}
+
+function EarlierPicks({ recommendations, shelves, decisions, onDecide }) {
+  const [showAll, setShowAll] = useState(false);
+  if (!recommendations.length) return null;
+  const shown = showAll ? recommendations : recommendations.slice(0, EARLIER_SHOWN);
+  return (
+    <section className="rec-earlier" aria-labelledby="rec-earlier-heading">
+      <h2 id="rec-earlier-heading" className="rec-answer-title">Waiting for your decision</h2>
+      <p className="muted rec-earlier-intro">Picks from your earlier requests that you haven’t added or rejected yet.</p>
+      <ul className="rec-picks">
+        {shown.map((r) => (
+          <PickCard
+            key={r.id}
+            pick={{ recommendationId: r.id, workId: r.workId, explanation: r.explanation, book: r.book }}
+            context={<>For “{r.request}” · {new Date(r.createdAt).toLocaleDateString()}</>}
+            shelves={shelves}
+            decision={decisions[r.id]}
+            onDecide={(change) => onDecide(r.id, change)}
+          />
+        ))}
+      </ul>
+      {recommendations.length > EARLIER_SHOWN && (
+        <p className="rec-again">
+          <button type="button" className="link-button" onClick={() => setShowAll((v) => !v)}>
+            {showAll ? 'Show fewer' : `Show all ${recommendations.length}`}
+          </button>
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -181,6 +252,12 @@ function Answer({ answer, shelves, shelvesError, onRetryShelves, decisions, onDe
         </h2>
         <AnswerBadges answer={answer} />
       </div>
+      {answer.mode === 'fallback' && (
+        <div className="notice notice--info" role="status">
+          The AI provider is busy right now, so these picks come from the simpler backup recommender
+          (books in your favorite subject). Try again in a minute for picks written by the AI.
+        </div>
+      )}
       {shelvesError && (
         <div className="notice notice--error" role="alert">
           Your shelves could not be loaded, so picks can’t be added yet: {shelvesError}{' '}
@@ -200,7 +277,10 @@ function Answer({ answer, shelves, shelvesError, onRetryShelves, decisions, onDe
       </ul>
       <p className="rec-again">
         <button type="button" className="link-button" onClick={() => onAskAgain(answer.request)}>Ask again</button>
-        {' '}<span className="muted">(the same request within 10 minutes gives the same picks)</span>
+        {/* Fallback answers and unsaved picks are not cached, so asking again gives new picks */}
+        {answer.mode !== 'fallback' && answer.saved !== false && (
+          <>{' '}<span className="muted">(the same request within 10 minutes gives the same picks)</span></>
+        )}
       </p>
     </section>
   );
@@ -210,14 +290,16 @@ function AnswerBadges({ answer }) {
   return (
     <div className="rec-badges">
       {answer.mode === 'live' && <span className="rec-badge">AI</span>}
+      {answer.mode === 'fallback' && <span className="rec-badge rec-badge--muted" title="The LLM provider was busy or down">Backup</span>}
       {answer.mode === 'mock' && <span className="rec-badge rec-badge--muted" title="AI_MOCK=true or no LLM key">Demo mode</span>}
       {answer.cached && <span className="rec-badge rec-badge--muted" title="The same request in the last 10 minutes">From earlier</span>}
     </div>
   );
 }
 
-function PickCard({ pick, shelves, decision, onDecide }) {
-  const { book, explanation } = pick;
+function PickCard({ pick, context, shelves, decision, onDecide }) {
+  const { explanation } = pick;
+  const book = pick.book || { title: pick.workId };   // the Catalog may not know an old pick any more
   const meta = [book.authors?.join(', '), book.firstPublishYear, book.pageCount && `${book.pageCount} pages`]
     .filter(Boolean).join(' · ');
   return (
@@ -230,6 +312,7 @@ function PickCard({ pick, shelves, decision, onDecide }) {
       <div className="rec-pick-body">
         <h3 className="rec-pick-title">{book.title}</h3>
         {meta && <p className="muted rec-pick-meta">{meta}</p>}
+        {context && <p className="rec-pick-context">{context}</p>}
         <p className="rec-why"><strong>Why:</strong> {explanation}</p>
         {decision
           ? <Decision decision={decision} />
@@ -260,7 +343,7 @@ function Decision({ decision }) {
 // another shelf can be chosen) or the pick was already decided (the Recommendation service)
 function friendlyError(err, pick, shelf) {
   if (err.status === 409 && /already on shelf/i.test(err.message)) {
-    return `“${pick.book.title}” is already on ${shelf ? `“${shelf.name}”` : 'that shelf'}. Choose another shelf, or reject it.`;
+    return `“${pick.book?.title || pick.workId}” is already on ${shelf ? `“${shelf.name}”` : 'that shelf'}. Choose another shelf, or reject it.`;
   }
   const decided = err.status === 409 && err.message.match(/was already (accepted|rejected)/i);
   if (decided) return `You already ${decided[1].toLowerCase()} this pick.`;
@@ -301,7 +384,7 @@ function PickActions({ pick, shelves, onDecide }) {
   return (
     <div className="rec-actions">
       <div className="rec-accept">
-        <label className="rec-visually-hidden" htmlFor={selectId}>Shelf for {pick.book.title}</label>
+        <label className="rec-visually-hidden" htmlFor={selectId}>Shelf for {pick.book?.title || pick.workId}</label>
         <select id={selectId} className="input rec-select" value={chosen} disabled={busy}
           onChange={(ev) => setShelfId(ev.target.value)}>
           {shelves.map((sh) => <option key={sh.id} value={sh.id}>{sh.name}</option>)}
