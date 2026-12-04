@@ -24,7 +24,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | Recommendation service | [`recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions; accepting adds the book to a shelf | Jacob | Running: list, accept, reject; saves picks for the AI service |
 | Reading Stats service | [`reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
 | Metrics service | [`metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
-| Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | Running: app shell, login, routes; My Shelves page; other pages are placeholders |
+| Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha; AI pages: Jacob) | Running: app shell, login, routes; My Shelves and AI Recommendations pages; other pages are placeholders |
 
 ## Project structure
 
@@ -63,7 +63,7 @@ la-librairie/
 ## Prerequisites
 
 - **Docker Desktop** (running)
-- **Node.js 18+** and npm (only needed to run services outside Docker, and for Newman)
+- **Node.js 20.19+** (22 LTS recommended, as in the Docker images) and npm (only needed to run services or the frontend outside Docker, and for Newman)
 - For Kubernetes: **minikube** and **kubectl**
 
 ## 1. Configure
