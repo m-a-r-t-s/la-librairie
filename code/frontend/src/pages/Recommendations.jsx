@@ -216,7 +216,7 @@ function RequestForm({ value, onChange, onSubmit, disabled }) {
             </button>
           ))}
         </div>
-        <span className={`rec-count${left < 50 ? ' is-low' : ''}`} aria-live="polite">{left} characters left</span>
+        <span className={`rec-count${left < 50 ? ' is-low' : ''}`}>{left} characters left</span>
         <button type="submit" className="button button--primary" disabled={disabled || !value.trim()}>
           {disabled ? 'Asking…' : 'Get recommendations'}
         </button>

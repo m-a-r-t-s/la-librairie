@@ -9,7 +9,8 @@ forwards them to the API gateway, as agreed in [`docs/contracts.md`](../../docs/
 **With Docker** (from `code/`): `docker compose up --build`, then open <http://localhost:8081>.
 `GET /health` answers 200.
 
-**For development** (hot reload), with the rest of the stack running in Compose:
+**For development** (hot reload), with the rest of the stack running in Compose. Vite 8 needs
+**Node.js 20.19 or newer** (22 LTS, like the Docker images); older versions fail to start it:
 
 ```
 cd code
@@ -30,7 +31,7 @@ Local logins: `reader1` / `reader1-password` (role `user`), `admin` / `admin-pas
 | `/search` | Book search *(placeholder)* | Faiz | no |
 | `/shelves` | My Shelves (GraphQL) | Martha | yes |
 | `/shelves/rest` | My Shelves, REST version (for the report's comparison only) | Martha | yes |
-| `/recommendations` | AI Recommendations *(placeholder)* | Jacob | yes |
+| `/recommendations` | AI Recommendations, "Ask the Concierge": ask for picks, add one to a shelf or reject it, earlier picks still waiting for a decision | Jacob | yes |
 | `/year` | My Reading Year *(placeholder)* | Jacob | yes |
 | `/stats` | Reading Stats *(placeholder)* | Faiz | yes |
 | `/dashboard` | Analytics dashboard *(placeholder)* | Faiz | `admin` only |
