@@ -20,6 +20,9 @@ dashboard's AI usage chart, and the service has a Kubernetes manifest
 | POST | `/api/ai/concierge` | AI Reading Concierge. Needs `Authorization: Bearer <token>`. Body: `{ "request": "..." }` (1–500 characters) |
 | POST | `/api/ai/reading-year` | My Reading Year. Needs `Authorization: Bearer <token>`. Body: `{ "year": 2026 }` (2000 to this year) |
 
+Full details (request bodies, every response with examples) in [`openapi.yaml`](openapi.yaml),
+served with Swagger UI at `/api-docs` (http://localhost:3001/api-docs in Docker Compose).
+
 The user always comes from the token, never from the request.
 
 ### AI Reading Concierge

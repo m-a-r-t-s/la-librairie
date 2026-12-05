@@ -14,7 +14,7 @@ monolith's Swagger UI), then click **Authorize** and paste the token.
 | Catalog: book search and details | Faiz | [`code/backend/services/catalog-service/openapi.yaml`](../../code/backend/services/catalog-service/openapi.yaml) | http://localhost:3002/api-docs |
 | Reading Stats: statistics and My Reading Year | Faiz | [`code/backend/services/reading-stats-service/openapi.yaml`](../../code/backend/services/reading-stats-service/openapi.yaml) | http://localhost:3004/api-docs |
 | Metrics: request and AI usage (admin) | Faiz | [`code/backend/services/metrics-service/openapi.yaml`](../../code/backend/services/metrics-service/openapi.yaml) | http://localhost:3005/api-docs |
-| AI service | Jacob | Endpoints in its [README](../../code/backend/services/ai-service/README.md) and [`../contracts.md`](../contracts.md) | |
+| AI service: AI Reading Concierge and My Reading Year | Jacob | [`code/backend/services/ai-service/openapi.yaml`](../../code/backend/services/ai-service/openapi.yaml) | http://localhost:3001/api-docs |
 | Recommendation: AI picks and the user's decisions | Jacob | [`code/backend/services/recommendation-service/openapi.yaml`](../../code/backend/services/recommendation-service/openapi.yaml) | http://localhost:3003/api-docs |
 | GraphQL (not REST) | Martha | [`docs/graphql/schema.graphql`](../graphql/schema.graphql), [example queries](../graphql/example-queries.md) | GraphiQL: http://localhost:8080/graphql |
 
