@@ -32,7 +32,7 @@ Local logins: `reader1` / `reader1-password` (role `user`), `admin` / `admin-pas
 | `/shelves` | My Shelves (GraphQL) | Martha | yes |
 | `/shelves/rest` | My Shelves, REST version (for the report's comparison only) | Martha | yes |
 | `/recommendations` | AI Recommendations, "Ask the Concierge": ask for picks, add one to a shelf or reject it, earlier picks still waiting for a decision | Jacob | yes |
-| `/year` | My Reading Year *(placeholder)* | Jacob | yes |
+| `/year` | My Reading Year: pick a year and get an AI summary of it (books, pages, average rating, book of the year, highlights, top subjects, a suggestion for next year); a saved summary comes back at once | Jacob | yes |
 | `/stats` | Reading Stats *(placeholder)* | Faiz | yes |
 | `/dashboard` | Analytics dashboard *(placeholder)* | Faiz | `admin` only |
 
