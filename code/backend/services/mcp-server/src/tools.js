@@ -1,0 +1,120 @@
+// The tools this MCP server offers. Each tool has two parts:
+//   definition: what the model reads (name, description, JSON Schema for the arguments),
+//               taken from the services' OpenAPI files
+//   run:        what our code does when a client calls the tool (one REST call through the gateway)
+//
+// Owners add their own services' tools here (Faiz: reading stats; Jacob: recommendations).
+
+import { callApi } from './http.js';
+
+/** Turns an HTTP error into a short message that tells the model what happened and what to do next. */
+export function describeError(res) {
+  const message = typeof res.data === 'object' ? res.data?.error || '' : '';
+  const details = Array.isArray(res.data?.details) ? ` (${res.data.details.join('; ')})` : '';
+  switch (res.status) {
+    case 0:
+      return `Error: the API did not answer (${message}). Tell the user the library is unavailable right now.`;
+    case 400:
+      return `Error 400 (bad request): ${message}${details}. Fix the arguments and try again.`;
+    case 401:
+      return `Error 401 (not signed in): ${message}. This is a configuration problem; tell the user.`;
+    case 404:
+      return `Error 404 (not found): ${message}. Do not guess ids: use list_my_shelves for shelf ids and search_books for workIds.`;
+    case 409:
+      return `Error 409 (conflict): ${message}. The book is already on that shelf; do not add it again.`;
+    case 429:
+      return `Error 429 (rate limit): ${message}. Do not call this tool again now; answer with what you already have.`;
+    default:
+      return `Error ${res.status}: ${message || 'the API returned an error.'}`;
+  }
+}
+
+// What the client gets back: the JSON on success, a readable error otherwise.
+const toText = (res) => (res.ok ? JSON.stringify(res.data) : describeError(res));
+
+export const tools = [
+  // ----- Catalog (Faiz's service): GET /api/books/search (operationId: searchBooks) -----
+  {
+    definition: {
+      name: 'search_books',
+      description:
+        'Search the book catalog (Open Library) by title, keywords, author or subject. Returns books with their workId ' +
+        '(for example "OL27482W"), title, authors and first publish year. Use it to find real workIds before adding a book ' +
+        'to a shelf, and whenever the user asks about books that are not on their shelves.',
+      parameters: {
+        type: 'object',
+        properties: {
+          q: { type: 'string', description: 'Title or keywords, for example "the hobbit".' },
+          author: { type: 'string', description: 'Author name, for example "Ursula K. Le Guin".' },
+          subject: { type: 'string', description: 'Subject or genre, for example "mystery" or "fantasy".' },
+          limit: { type: 'integer', minimum: 1, maximum: 20, description: 'Maximum number of results (default 5).' },
+        },
+      },
+    },
+    run: async ({ q, author, subject, limit = 5 }) => {
+      if (!q && !author && !subject) return 'Error: give at least one of q, author or subject.';
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (q) query.set('q', q);
+      if (author) query.set('author', author);
+      if (subject) query.set('subject', subject);
+      return toText(await callApi({ path: `/api/books/search?${query}`, tool: 'search_books', auth: false }));
+    },
+  },
+
+  // ----- Monolith: GET /api/shelves (operationId: listShelves) -----
+  {
+    definition: {
+      name: 'list_my_shelves',
+      description:
+        "List the signed-in user's shelves with their ids, names and number of books. " +
+        'Use it first whenever the user talks about their shelves, and to find the shelf id before adding a book.',
+      parameters: { type: 'object', properties: {} },
+    },
+    run: async () => toText(await callApi({ path: '/api/shelves', tool: 'list_my_shelves' })),
+  },
+
+  // ----- Monolith: GET /api/shelves/{shelfId} (operationId: getShelf) -----
+  {
+    definition: {
+      name: 'get_shelf',
+      description:
+        "Get one of the user's shelves with every book on it: title, authors, reading status (wantToRead, reading, read), " +
+        'rating and notes. Use it to see what the user has read or liked before suggesting books.',
+      parameters: {
+        type: 'object',
+        properties: {
+          shelfId: { type: 'integer', minimum: 1, description: 'The shelf id from list_my_shelves.' },
+        },
+        required: ['shelfId'],
+      },
+    },
+    run: async ({ shelfId }) =>
+      toText(await callApi({ path: `/api/shelves/${encodeURIComponent(shelfId)}`, tool: 'get_shelf' })),
+  },
+
+  // ----- Monolith: POST /api/shelves/{shelfId}/books (operationId: addBookToShelf) -----
+  {
+    definition: {
+      name: 'add_book_to_shelf',
+      description:
+        "Add a book to one of the user's shelves. This changes the user's data: only use it when the user asked for it. " +
+        'Needs a real shelf id (from list_my_shelves) and a real workId (from search_books).',
+      parameters: {
+        type: 'object',
+        properties: {
+          shelfId: { type: 'integer', minimum: 1, description: 'The shelf id from list_my_shelves.' },
+          workId: { type: 'string', pattern: '^OL[0-9]+W$', description: 'The Open Library workId from search_books, for example "OL27482W".' },
+          status: { type: 'string', enum: ['wantToRead', 'reading', 'read'], description: 'Reading status (default wantToRead).' },
+        },
+        required: ['shelfId', 'workId'],
+      },
+    },
+    run: async ({ shelfId, workId, status = 'wantToRead' }) =>
+      toText(await callApi({
+        method: 'POST',
+        path: `/api/shelves/${encodeURIComponent(shelfId)}/books`,
+        body: { workId, status },
+        tool: 'add_book_to_shelf',
+      })),
+  },
+];
