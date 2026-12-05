@@ -1,0 +1,37 @@
+/* La LibrAIrie - Reading Stats page styles (owner: Faiz). Every class starts with "st-". */
+
+.st-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.st-header .page-title { margin: 0; }
+.st-year { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+
+.st-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.st-kpi { display: flex; flex-direction: column; gap: 2px; padding: 16px; }
+.st-kpi-label { font-size: 0.85rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.st-kpi-value { font-size: 1.8rem; font-weight: 700; color: var(--accent-dark); line-height: 1.2; }
+.st-kpi-note { font-size: 0.85rem; }
+.st-stars { color: #c08a1e; letter-spacing: 1px; }
+
+.st-section { margin-bottom: 14px; }
+.st-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.st-h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.st-section-head .st-h2 { margin: 0; }
+
+.st-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.st-toggle button { font: inherit; font-weight: 700; font-size: 0.88rem; background: var(--card); border: none; padding: 5px 12px; cursor: pointer; color: var(--text); }
+.st-toggle button + button { border-left: 1px solid var(--border); }
+.st-toggle button.is-on { background: var(--accent); color: #fff; }
+
+.st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.st-grid .st-section { margin-bottom: 0; }
+.st-subjects { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.st-subjects li { display: grid; grid-template-columns: minmax(90px, 1.2fr) 2fr auto; align-items: center; gap: 10px; }
+.st-subject-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-subject-bar { height: 10px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
+.st-subject-bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.st-subject-count { font-weight: 700; color: var(--accent-dark); min-width: 1.5em; text-align: right; }
+.st-ai { display: flex; flex-direction: column; align-items: flex-start; }
+.st-ai p { margin-top: 0; }
+.st-note { font-size: 0.85rem; margin-top: 14px; }
+
+.st-empty p { margin: 0 0 8px; }
+.st-empty p:last-child { margin: 12px 0 0; }

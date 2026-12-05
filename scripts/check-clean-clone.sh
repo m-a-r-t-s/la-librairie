@@ -22,7 +22,7 @@ WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/librairie-check.XXXXXX")"
 PROJECT="librairie-check"
 
 # Collections in run order. History first: it expects the sample data exactly as loaded.
-COLLECTIONS=(history shelves catalog graphql admin ai recommendation)
+COLLECTIONS=(history shelves catalog graphql admin ai recommendation reading-stats metrics)
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
@@ -83,14 +83,14 @@ failed=0
 for name in "${COLLECTIONS[@]}"; do
   file="tests/$name.postman_collection.json"
   if [ ! -f "$file" ]; then
-    results+=("$(printf '%-10s %s' "$name" 'skipped (no collection)')")
+    results+=("$(printf '%-14s %s' "$name" 'skipped (no collection)')")
     continue
   fi
   say "Newman: $name"
   if npx --yes newman run "$file" --color on; then
-    results+=("$(printf '%-10s %s' "$name" 'passed')")
+    results+=("$(printf '%-14s %s' "$name" 'passed')")
   else
-    results+=("$(printf '%-10s %s' "$name" 'FAILED')")
+    results+=("$(printf '%-14s %s' "$name" 'FAILED')")
     failed=$((failed + 1))
   fi
 done

@@ -24,7 +24,7 @@ Each service has its own folder and README with its setup, configuration, and te
 | Recommendation service | [`recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions; accepting adds the book to a shelf | Jacob | Running: list, accept, reject; saves picks for the AI service |
 | Reading Stats service | [`reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
 | Metrics service | [`metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
-| Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha; AI pages: Jacob) | Running: app shell, login, routes; My Shelves, AI Recommendations and My Reading Year pages; other pages are placeholders |
+| Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha; AI pages: Jacob) | Running: app shell, login, routes, Search, My Shelves, AI Recommendations, My Reading Year, Reading Stats and the live Analytics dashboard |
 
 ## Project structure
 
@@ -193,12 +193,16 @@ port 3000. Other services work the same way, e.g. `npm run dev -w backend/servic
   | `history.postman_collection.json` | monolith (3000) | Reading history, its filters, and who may read it (401, 404, admin) |
   | `graphql.postman_collection.json` | gateway (8080) | Every GraphQL query and mutation, roles (`FORBIDDEN`), depth limit, invalid input |
   | `admin.postman_collection.json` | gateway (8080) | Admin moderation: 401/403, rename and delete any shelf, the moderation log |
+  | `reading-stats.postman_collection.json` | gateway (8080) | Reading stats per year (totals add up by month), the saved My Reading Year, 400/401/404 |
+  | `metrics.postman_collection.json` | gateway (8080) | Dashboard data: summary and timeseries, window/bucket validation, admins only (401/403), `/internal` not routed |
 
   ```
   npx newman run tests/shelves.postman_collection.json
   npx newman run tests/graphql.postman_collection.json
   npx newman run tests/admin.postman_collection.json
   npx newman run tests/history.postman_collection.json
+  npx newman run tests/reading-stats.postman_collection.json
+  npx newman run tests/metrics.postman_collection.json
   ```
   - **Clean-clone check:** `scripts/check-clean-clone.sh` clones `main` (or a branch: `scripts/check-clean-clone.sh <branch>`), starts the stack with only the `.env.example` defaults, runs every collection, and removes everything again. Stop your own stack first.
 
@@ -329,6 +333,8 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `newman-admin.png`: admin moderation and the moderation log through the gateway, all assertions passing
 - `newman-history.png`: reading history and its access rules (401, 404, admin) against the local stack, all assertions passing
 - `newman-ai.png`: the AI service through the gateway (live mode, Groq): the Reading Concierge (picks saved as recommendations, the cached repeat, 401s and 400s) and My Reading Year (this year, the saved repeat, a year with no books, 400s, 401); 15 requests, all 43 assertions passing
+- `newman-reading-stats.png`: Reading Stats through the gateway: stats per year, the saved My Reading Year, 400s, 401s and 404s; 17 requests, all 45 assertions passing
+- `newman-metrics.png`: the dashboard data through the gateway: summary and time series, window and bucket validation, admins only (401, 403), /internal not routed; 15 requests, all 44 assertions passing
 
 ## AI Use Statement
 
