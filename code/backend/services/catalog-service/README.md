@@ -14,7 +14,7 @@ Full details in [`openapi.yaml`](openapi.yaml), served with Swagger UI at `/api-
 | GET | `/health` | 200 when the service and its database are up, 503 otherwise |
 | GET | `/api/books/search?q=&author=&subject=&limit=` | Search Open Library, or Google Books if it's down (`source`, `X-Source`); normalized results, each cached (`limit` 1–50, default 10) |
 | GET | `/api/books/{workId}` | One book: from the cache, or fetched and cached (`X-Cache: HIT/MISS`), plus `description` and `authorSummary`; 404 if unknown |
-| GET | `/api/books?ids=OL27448W,OL82563W` | Up to 50 books in one request: `{ books, missing }`, in the order given (used by GraphQL's DataLoader) |
+| GET | `/api/books?ids=OL27448W,OL82563W` | Up to 50 books in one request: `{ books, missing, unavailable }`, in the order given (used by GraphQL's DataLoader). One slow book is listed in `unavailable` instead of failing the request |
 
 All three book endpoints are public (no token), as in the gateway's routes. Errors use the
 shared `{ error, details? }` format: 400 invalid input, 404 unknown work, 503 / 504 Open Library

@@ -65,6 +65,7 @@ before(async () => {
     const mode = behavior[api] ?? 'ok';
     if (mode === '500' || (mode === '500-then-ok' && hits[api] === 1)) return json(res, 500, {});
     if (mode === 'slow') return setTimeout(() => json(res, 200, {}), 8000);   // longer than any timeout
+    if (api === 'ol' && rest === '/works/OL888W.json') return setTimeout(() => json(res, 200, {}), 8000);   // one slow book
     if (api === 'ol') return OL[rest] ? json(res, 200, OL[rest]) : json(res, 404, {});
     if (api === 'gb') return json(res, 200, { items: GB_VOLUMES });
     if (api === 'wiki') { const page = WIKI[decodeURIComponent(rest.replace('/page/summary/', ''))]; return page ? json(res, 200, page) : json(res, 404, {}); }
@@ -208,4 +209,26 @@ test('details of a book we don\'t have yet need Open Library: a timeout is a 504
   await assert.rejects(service().getBookDetails('OL45804W'), (err) => err.status === 504);
   restore();
   assert.equal(hits.ol, 1);
+});
+
+test('batch: one slow book is listed as unavailable; the others still come back in time', async () => {
+  books.set('OL1W', { work_id: 'OL1W', title: 'Dune', authors: ['Frank Herbert'], cover_id: 5, subjects: [], first_publish_year: 1965, page_count: 412 });
+  const restore = quiet();
+  const started = Date.now();
+  const result = await service().getWorksByIds(['OL1W', 'OL45804W', 'OL888W', 'OL999W']);
+  restore();
+  const took = Date.now() - started;
+  assert.deepEqual(result.books.map((b) => b.workId), ['OL1W', 'OL45804W']);
+  assert.deepEqual(result.missing, ['OL999W']);
+  assert.deepEqual(result.unavailable, ['OL888W']);
+  assert.ok(took < 7000, `took ${took} ms`);           // the batch's 6.5 s budget, under GraphQL's 7 s
+});
+
+test('batch: when Open Library is down, uncached books are unavailable, cached ones still load', async () => {
+  behavior.ol = '500';
+  books.set('OL1W', { work_id: 'OL1W', title: 'Dune', authors: ['Frank Herbert'], cover_id: 5, subjects: [], first_publish_year: 1965, page_count: 412 });
+  const restore = quiet();
+  const result = await service().getWorksByIds(['OL1W', 'OL45804W']);
+  restore();
+  assert.deepEqual([result.books.map((b) => b.workId), result.missing, result.unavailable], [['OL1W'], [], ['OL45804W']]);
 });

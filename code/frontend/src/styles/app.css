@@ -50,12 +50,12 @@ code { font-family: 'Courier New', monospace; font-size: 0.92em; background: #f3
 .brand--large { font-size: clamp(2.6rem, 7vw, 4.2rem); }
 .brand-ai { color: var(--accent); }
 
-.site-nav { display: flex; align-items: center; gap: 16px; flex: 1; justify-content: space-between; }
-.site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; flex-wrap: wrap; }
-.nav-link { display: block; padding: 6px 10px; border-radius: 8px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 0.95rem; }
+.site-nav { display: flex; align-items: center; gap: 12px; flex: 1; justify-content: space-between; }
+.site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; flex-wrap: wrap; }
+.nav-link { display: block; white-space: nowrap; padding: 6px 9px; border-radius: 8px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 0.95rem; }
 .nav-link:hover { background: var(--accent-soft); color: var(--accent-dark); }
 .nav-link.is-active { background: var(--accent); color: #fff; }
-.nav-account { display: flex; align-items: center; gap: 10px; }
+.nav-account { display: flex; align-items: center; gap: 10px; flex-shrink: 0; white-space: nowrap; }
 .nav-user { font-weight: 700; }
 .role-badge { margin-left: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
   background: var(--accent-soft); color: var(--accent-dark); border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
@@ -63,7 +63,7 @@ code { font-family: 'Courier New', monospace; font-size: 0.92em; background: #f3
 .menu-toggle { display: none; margin-left: auto; font: inherit; font-weight: 700; background: none;
   border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; color: var(--text); }
 
-@media (max-width: 820px) {
+@media (max-width: 1000px) {
   .menu-toggle { display: block; }
   .site-nav { display: none; flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 8px; }
   .site-nav.is-open { display: flex; }

@@ -152,7 +152,7 @@ reaches the Catalog as `GET /api/books/OL27448W`.
 |---|---|---|
 | `GET /api/books/search?q=&author=&subject=&limit=` | ✅ exists | `{ query, count, results: [Book] }` (limit 1–50, default 10) |
 | `GET /api/books/{workId}` | ✅ exists | `Book`, header `X-Cache: HIT/MISS`; 404 if unknown |
-| `GET /api/books?ids=OL27448W,OL82563W` | ✅ new | `{ books: [Book], missing: [workId] }`, at most 50 IDs, order of `ids` kept |
+| `GET /api/books?ids=OL27448W,OL82563W` | ✅ new | `{ books: [Book], missing: [workId], unavailable: [workId] }`, at most 50 IDs, order of `ids` kept. `unavailable`: not cached and Open Library too slow or down (the batch still answers within about 6.5 s with the other books) |
 
 The batch endpoint lets GraphQL's DataLoader fetch every book on a page in **one** request.
 

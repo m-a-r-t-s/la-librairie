@@ -1,0 +1,15 @@
+/* La LibrAIrie - SVG chart styles (owner: Faiz). Colours come from the app shell's variables. */
+.chart-figure { margin: 0; }
+.chart-box { width: 100%; }
+.chart { display: block; max-width: 100%; overflow: visible; font-family: var(--font-body); }
+.chart text { font-size: 12px; fill: var(--muted); }
+.chart .chart-value { font-size: 11px; font-weight: 700; fill: var(--text); }
+.chart-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+.chart-baseline { stroke: #b9b4aa; stroke-width: 1; }
+.chart-bar rect { transition: opacity 0.15s; }
+.chart-bar:hover rect { opacity: 0.8; }
+.chart-hit { fill: transparent; }
+.chart-hit:hover { fill: rgba(53, 99, 134, 0.18); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-size: 0.85rem; color: var(--muted); }
+.chart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.chart-swatch { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }

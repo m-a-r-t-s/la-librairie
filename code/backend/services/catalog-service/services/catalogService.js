@@ -227,17 +227,41 @@ async function getBookDetails(workId) {
 // Many works at once (GET /api/books?ids=...): one database query for the cached ones,
 // then Open Library for the rest (which also caches them).
 // Returns { books, missing }, with books in the order the IDs were given.
+// The whole batch gets one time budget, so a caller waiting on it (GraphQL allows 7 s) always
+// gets an answer, even when Open Library is slow for some of the books.
+const BATCH_BUDGET_MS = 6500;
+
+// Many books at once (GET /api/books?ids=...): cached ones from the database, the others from
+// Open Library in parallel. One slow or failing book never fails the others:
+//   books        found (cached now if they weren't)
+//   missing      Open Library has no such work
+//   unavailable  Open Library didn't answer in time or failed for that book (try again later)
 async function getWorksByIds(workIds) {
   const { rows } = await db.query('SELECT * FROM books WHERE work_id = ANY($1)', [workIds]);
   const byId = new Map(rows.map((row) => [row.work_id, withCoverUrl(fromRow(row))]));
 
+  const deadline = Date.now() + BATCH_BUDGET_MS;
   const uncached = workIds.filter((id) => !byId.has(id));
-  const fetched = await Promise.all(uncached.map((id) => getWorkDetails(id)));
-  uncached.forEach((id, i) => { if (fetched[i]) byId.set(id, fetched[i].book); });
+  const settled = await Promise.allSettled(uncached.map((id) => getWorkDetails(id, { deadline })));
+
+  const missing = [];
+  const unavailable = [];
+  settled.forEach((result, i) => {
+    const id = uncached[i];
+    if (result.status === 'fulfilled') {
+      if (result.value) byId.set(id, result.value.book); else missing.push(id);
+    } else if (result.reason instanceof ApiError && result.reason.status >= 500) {
+      unavailable.push(id);                       // Open Library down or too slow for this book
+    } else {
+      throw result.reason;                        // anything else (e.g. the database) is a real error
+    }
+  });
+  if (unavailable.length) console.warn(`Batch: Open Library unavailable for ${unavailable.join(', ')}`);
 
   return {
     books: workIds.filter((id) => byId.has(id)).map((id) => byId.get(id)),
-    missing: workIds.filter((id) => !byId.has(id)),
+    missing,
+    unavailable,
   };
 }
 

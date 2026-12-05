@@ -47,8 +47,10 @@ paths:
       description: >
         Returns the books for up to 50 work IDs, in the order given (duplicates are ignored).
         Cached books come from one database query; the rest are fetched from Open Library and
-        cached. IDs that Open Library does not know are listed in missing instead of failing
-        the request. Used by GraphQL's DataLoader to load every book on a page at once.
+        cached. IDs that Open Library does not know are listed in missing, and books Open
+        Library didn't return in time (one budget of 6.5 s for the whole batch) are listed in
+        unavailable, instead of failing the request, so one slow book never breaks a page.
+        Used by GraphQL's DataLoader to load every book on a page at once.
       operationId: getBooksByIds
       parameters:
         - name: ids
@@ -59,7 +61,7 @@ paths:
           example: OL27448W,OL82563W
       responses:
         '200':
-          description: The books found, and the IDs that were not
+          description: The books found, the IDs that don't exist, and the ones to try again later
           content:
             application/json:
               schema:
@@ -71,11 +73,17 @@ paths:
                   missing:
                     type: array
                     items: { type: string }
-                required: [books, missing]
+                    description: Open Library has no such work
+                  unavailable:
+                    type: array
+                    items: { type: string }
+                    description: Open Library didn't answer in time or failed for these (try again later)
+                required: [books, missing, unavailable]
               example:
                 books:
                   - { workId: OL27448W, title: The Lord of the Rings, authors: [J.R.R. Tolkien], coverId: 14625765, coverUrl: 'https://covers.openlibrary.org/b/id/14625765-M.jpg', subjects: [Fantasy, Adventure], firstPublishYear: 1954, pageCount: 1178 }
                 missing: [OL999999999W]
+                unavailable: []
         '400':
           $ref: '#/components/responses/BadRequest'
         '503':
