@@ -6,7 +6,7 @@
 const API_URL = (process.env.API_URL || 'http://localhost:8080').replace(/\/$/, '');
 const LOGIN = process.env.MCP_LOGIN || 'reader1';
 const PASSWORD = process.env.MCP_PASSWORD || 'reader1-password';
-const TIMEOUT_MS = Number(process.env.MCP_TIMEOUT_MS || 8000);
+const TIMEOUT_MS = Number(process.env.MCP_TIMEOUT_MS || 15000);
 
 let token = null;
 

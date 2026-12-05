@@ -7,11 +7,10 @@
 //
 // Note: over stdio, stdout carries the protocol. Never use console.log here; use console.error.
 
+import './env.js';
 import { McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { tools } from './tools.js';
-
-try { process.loadEnvFile(); } catch { /* no .env file: use the defaults */ }
 
 serveStdio(() => {
   const server = new McpServer({ name: 'la-librairie', version: '1.0.0' });
