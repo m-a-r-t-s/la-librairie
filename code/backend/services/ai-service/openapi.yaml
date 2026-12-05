@@ -1,0 +1,394 @@
+openapi: 3.1.0
+info:
+  title: La LibrAIrie AI service
+  version: 1.0.0
+  description: >
+    Runs La LibrAIrie's two AI chains, the AI Reading Concierge and My Reading Year
+    (docs/contracts.md, section 6), and is the only service that holds the LLM key. It has no
+    database: it reads and writes through the Monolith, Catalog, Recommendation and Reading Stats
+    APIs, always with the signed-in user's own token, and the user always comes from the token,
+    never from the request. In live mode the LLM is Groq; in mock mode (AI_MOCK=true, or no key)
+    a mock client answers. If Groq is down, slow or rate-limited, the mock client finishes that
+    request and the answer says mode "fallback". Every chain run is reported to the Metrics
+    service. Phase III specification.
+servers:
+  - url: http://localhost:3001
+    description: Local development, AI service directly (Docker Compose)
+  - url: http://localhost:8080
+    description: Local development, through the API gateway (/api/ai/*)
+
+tags:
+  - name: Health
+    description: Service status
+  - name: AI
+    description: The AI chains, for the signed-in user
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service status and LLM mode
+      description: The active mode (mock or live) and, in live mode, the model.
+      operationId: getAiHealth
+      responses:
+        '200':
+          description: The service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string, const: ai }
+                  mode: { type: string, enum: [mock, live] }
+                  model: { type: string, description: Only in live mode }
+                required: [status, service, mode]
+              examples:
+                live: { value: { status: ok, service: ai, mode: live, model: openai/gpt-oss-120b } }
+                mock: { value: { status: ok, service: ai, mode: mock } }
+
+  /api/ai/concierge:
+    post:
+      tags: [AI]
+      summary: AI Reading Concierge
+      description: >
+        Describe what you feel like reading and get up to 5 picks, each with a reason tied to
+        your history. The LLM searches the Catalog through read-only tools; every candidate is
+        then verified by our code (it came back from a tool, exists in the Catalog, and is not
+        on your shelves or rejected), and the LLM ranks the verified ones. The picks are saved
+        as proposed recommendations in the Recommendation service; accept or reject one with
+        PATCH /api/recommendations/{recommendationId}.
+
+
+        A book rejected as notInterested is never suggested again, one rejected as notNow not
+        for 14 days. The same request with unchanged shelves within 10 minutes returns the
+        previous answer (cached true, no LLM calls). Fallback answers and picks that could not
+        be saved are never cached. The whole request is limited to 30 seconds.
+      operationId: askConcierge
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                request:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: What you would like to read next (trimmed; 1 to 500 characters)
+              required: [request]
+              additionalProperties: false
+            example: { request: Something like The Lord of the Rings but shorter }
+      responses:
+        '201':
+          description: >
+            This request saved its picks as proposed recommendations (saved true); each pick
+            has a recommendationId
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConciergeAnswer' }
+              example:
+                followUpQuestion: null
+                picks:
+                  - recommendationId: 44
+                    workId: OL59812W
+                    explanation: Ursula K. Le Guin's Earthsea tales deliver rich world-building and magic in a compact 328-page read.
+                    book: { workId: OL59812W, title: Tales from Earthsea, authors: [Ursula K. Le Guin], coverId: 4636848, coverUrl: 'https://covers.openlibrary.org/b/id/4636848-M.jpg', subjects: [Fantasy, Magic, Wizards], firstPublishYear: 2001, pageCount: 328 }
+                  - recommendationId: 46
+                    workId: OL486967W
+                    explanation: The Princess Bride mixes adventure, romance, and humor in 399 pages, giving LOTR-style charm without the length.
+                    book: { workId: OL486967W, title: The Princess Bride, authors: [William Goldman], coverId: 9284881, coverUrl: 'https://covers.openlibrary.org/b/id/9284881-M.jpg', subjects: [Fantasy, Princesses, Romance fiction], firstPublishYear: 1973, pageCount: 399 }
+                toolsUsed: [getReadingHistory, searchBooks, getBookDetails]
+                mode: live
+                saved: true
+                cached: false
+        '200':
+          description: >
+            No picks (a follow-up question because the request is too vague, or no new matches);
+            a cached answer (cached true, the same picks and ids); or the Recommendation service
+            is down (saved false: the picks have no recommendationId, so they can be shown but not
+            accepted)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConciergeAnswer' }
+              examples:
+                followUp:
+                  summary: The request is too vague
+                  value: { followUpQuestion: Which genre are you in the mood for?, picks: [], toolsUsed: [getReadingHistory], mode: live, saved: false, cached: false }
+                noMatches:
+                  summary: Nothing new matched
+                  value: { followUpQuestion: null, picks: [], message: No new matches found; try a broader request, toolsUsed: [getReadingHistory, searchBooks], mode: live, saved: false, cached: false }
+                notSaved:
+                  summary: The Recommendation service is down
+                  value:
+                    followUpQuestion: null
+                    picks:
+                      - workId: OL8400950W
+                        explanation: Shares the "Fantasy" subject with The Lord of the Rings, which you rated 5/5.
+                        book: { workId: OL8400950W, title: The Blade Itself, authors: [Joe Abercrombie], coverId: 14543422, coverUrl: 'https://covers.openlibrary.org/b/id/14543422-M.jpg', subjects: [Fantasy], firstPublishYear: 2001, pageCount: 531 }
+                    toolsUsed: [getReadingHistory, searchBooks, getBookDetails]
+                    mode: fallback
+                    saved: false
+                    cached: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The token's user no longer exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: No user found with ID 7 }
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/ai/reading-year:
+    post:
+      tags: [AI]
+      summary: My Reading Year
+      description: >
+        An AI summary of the signed-in user's year in books: the stats (from Reading Stats), a
+        headline, top subjects, the book of the year and why, 2 to 4 highlights and a suggestion
+        for next year. One LLM call writes the summary; it is checked against a schema, and the
+        favorite must be one of the books read that year (one retry if not). The result is saved
+        in Reading Stats.
+
+
+        A saved result comes back at once (cached true, no LLM call) while its mode and its stats
+        (books, pages, average rating) still match. A year with no books read gets a fixed answer
+        (favoriteBook null, no LLM call, not saved). A fallback answer is not saved, so the next
+        request tries the LLM again. The whole request is limited to 30 seconds.
+      operationId: getReadingYear
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                year:
+                  type: integer
+                  minimum: 2000
+                  description: A whole year from 2000 to the current year
+              required: [year]
+              additionalProperties: false
+            example: { year: 2026 }
+      responses:
+        '200':
+          description: The year's summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadingYear' }
+              examples:
+                summary:
+                  summary: A new summary, written by the LLM
+                  value:
+                    year: 2026
+                    stats: { booksRead: 2, pagesRead: 1401, averageRating: 4.5 }
+                    headline: A magical December dive into epic fantasy with 1,401 pages turned
+                    topSubjects: [Fantasy, Adventure, Magic]
+                    favoriteBook: { workId: OL27448W, title: The Lord of the Rings, why: 'You rated it a perfect 5, praising its unforgettable worldbuilding.' }
+                    highlights:
+                      - You read 1,401 pages in just one month, finishing both books in December.
+                      - The Lord of the Rings' sprawling adventure satisfied your love for epic fantasy.
+                      - Harry Potter introduced a touch of magic, rounding out a perfect fantasy duo.
+                    suggestionForNextYear: Consider spreading your reading across the year to explore more genres while still savoring the fantasy worlds you love.
+                    mode: live
+                    cached: false
+                emptyYear:
+                  summary: No books read that year (fixed answer)
+                  value:
+                    year: 2005
+                    stats: { booksRead: 0, pagesRead: 0, averageRating: null }
+                    headline: No books marked as read in 2005 yet
+                    topSubjects: []
+                    favoriteBook: null
+                    highlights: []
+                    suggestionForNextYear: Mark the books you finish as read on your shelves, and your Reading Year will appear here.
+                    mode: live
+                    cached: false
+        '400':
+          description: Invalid input; details lists each problem
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: Invalid request body, details: ['year is required: a whole year from 2000 to 2026'] }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  schemas:
+    ConciergeAnswer:
+      type: object
+      properties:
+        followUpQuestion:
+          type: [string, 'null']
+          description: Set when the request is too vague to search; picks is then empty
+        picks:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/Pick' }
+        message:
+          type: string
+          description: Only when there are no picks and no follow-up question
+        toolsUsed:
+          type: array
+          items: { type: string, enum: [getReadingHistory, searchBooks, getBookDetails] }
+          description: The tools used for this answer
+        mode:
+          type: string
+          enum: [mock, live, fallback]
+          description: Who wrote the answer; fallback means the LLM provider failed and the mock client finished the request
+        saved:
+          type: boolean
+          description: Whether the picks were saved as recommendations (false when there are no picks)
+        cached:
+          type: boolean
+          description: The previous answer to the same request, with no LLM calls
+      required: [followUpQuestion, picks, toolsUsed, mode, saved, cached]
+
+    Pick:
+      type: object
+      properties:
+        recommendationId:
+          type: integer
+          description: Only when saved is true; use it with PATCH /api/recommendations/{id}
+        workId: { type: string, pattern: '^OL[0-9]+W$', example: OL59812W }
+        explanation:
+          type: string
+          maxLength: 300
+          description: Why it was picked, tied to the user's history
+        book: { $ref: '#/components/schemas/Book' }
+      required: [workId, explanation, book]
+
+    Book:
+      type: object
+      description: >
+        The Catalog's book details (see the Catalog service's openapi.yaml), including its
+        description and author summary when the Catalog has them
+      properties:
+        workId: { type: string }
+        title: { type: string }
+        authors: { type: array, items: { type: string } }
+        coverId: { type: [integer, 'null'] }
+        coverUrl: { type: [string, 'null'] }
+        subjects: { type: array, items: { type: string } }
+        firstPublishYear: { type: [integer, 'null'] }
+        pageCount: { type: [integer, 'null'] }
+
+    ReadingYear:
+      type: object
+      properties:
+        year: { type: integer }
+        stats:
+          type: object
+          description: From Reading Stats
+          properties:
+            booksRead: { type: integer }
+            pagesRead: { type: integer }
+            averageRating: { type: [number, 'null'], description: null when no book that year has a rating }
+          required: [booksRead, pagesRead, averageRating]
+        headline: { type: string, maxLength: 120 }
+        topSubjects: { type: array, maxItems: 5, items: { type: string, maxLength: 60 } }
+        favoriteBook:
+          description: The book of the year, one of the books read that year; null when none were read
+          oneOf:
+            - type: object
+              properties:
+                workId: { type: string, pattern: '^OL[0-9]+W$' }
+                title: { type: string }
+                why: { type: string, maxLength: 300 }
+              required: [workId, title, why]
+            - type: 'null'
+        highlights:
+          type: array
+          maxItems: 4
+          items: { type: string, maxLength: 200 }
+          description: 2 to 4 highlights; empty when no books were read
+        suggestionForNextYear: { type: string, maxLength: 300 }
+        mode:
+          type: string
+          enum: [mock, live, fallback]
+          description: Who wrote the summary; a fallback summary is not saved
+        cached:
+          type: boolean
+          description: The saved summary, returned with no LLM call
+      required: [year, stats, headline, topSubjects, favoriteBook, highlights, suggestionForNextYear, mode, cached]
+
+    Error:
+      type: object
+      description: Every error response uses this shape.
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+        details:
+          type: array
+          items: { type: string }
+          description: Optional list of specific problems
+      required: [error]
+
+  responses:
+    BadRequest:
+      description: Invalid input; details lists each problem
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            missing: { value: { error: Invalid request body, details: ['request is required: describe what you would like to read next'] } }
+            unknownField: { value: { error: 'Unknown field(s): user', details: ['Allowed fields: request'] } }
+    Unauthorized:
+      description: Missing, invalid or expired token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'Missing token: send "Authorization: Bearer <token>"' }
+    BadGateway:
+      description: >
+        The AI's output was still invalid after one retry, the LLM provider returned an error
+        that isn't a fallback case, or a service answered unexpectedly
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            invalidOutput: { value: { error: The AI returned an invalid response. Please try again., details: ['picks.0.workId: workId must be an Open Library work ID such as OL27448W'] } }
+            service: { value: { error: The core API did not return the reading history, details: ['GET /api/users/1/history returned 500'] } }
+    Unavailable:
+      description: >
+        A service the chain needs is down (the monolith, the Catalog, or for My Reading Year
+        Reading Stats), or the request took over 30 seconds
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            service: { value: { error: The core API is unavailable. Please try again later. } }
+            timeout: { value: { error: The concierge took too long to answer. Please try again. } }
+    InternalError:
+      description: Unexpected error (no internal details are sent)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: Internal server error }
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token from the monolith's POST /api/auth/login (the same token every service checks)

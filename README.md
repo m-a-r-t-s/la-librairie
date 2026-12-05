@@ -42,7 +42,7 @@ la-librairie/
 │   │   │   ├── Dockerfile, .dockerignore
 │   │   │   └── .env.example  Variables for running the monolith without Docker
 │   │   └── services/
-│   │       ├── ai-service/              AI Reading Concierge and My Reading Year
+│   │       ├── ai-service/              AI Reading Concierge and My Reading Year (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── catalog-service/         Book search and details (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── graphql-service/         GraphQL API for My Shelves
 │   │       ├── metrics-service/         Request and AI usage metrics
@@ -111,6 +111,7 @@ docker compose down -v           # stop AND delete the database (schema and samp
 | http://localhost:8080/graphql | GraphQL (GraphiQL in a browser) |
 | http://localhost:3000/api-docs | Swagger UI for the monolith |
 | http://localhost:3002/api-docs | Swagger UI for the Catalog service |
+| http://localhost:3001/api-docs | Swagger UI for the AI service |
 | http://localhost:3003/api-docs | Swagger UI for the Recommendation service |
 | http://localhost:3000, http://localhost:3002, http://localhost:4000 | The monolith, the Catalog and GraphQL directly, for testing |
 
