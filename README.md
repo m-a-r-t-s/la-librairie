@@ -91,6 +91,8 @@ files (in `code/backend/monolith/.env` it is part of `DATABASE_URL`).
 **With the defaults, no API key or cloud account is needed:** a clean clone starts with
 `AI_MOCK=true` and an empty `MONGODB_URI`.
 
+For live AI answers, add `AI_MOCK=false`, `LLM_API_KEY` and `LLM_MODEL` (e.g. `openai/gpt-oss-120b` on Groq) to `code/.env` and run `docker compose up -d`. With the mock, the Concierge and My Reading Year pages show a "Demo mode" badge.
+
 ## 2. Run with Docker
 
 From the code/ folder (all docker compose commands in this README run from there):
