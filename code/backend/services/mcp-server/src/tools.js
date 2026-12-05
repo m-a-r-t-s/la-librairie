@@ -117,4 +117,46 @@ export const tools = [
         tool: 'add_book_to_shelf',
       })),
   },
+
+  // ----- Catalog (Faiz): GET /api/books/{workId} (operationId: getBook) -----
+  {
+    definition: {
+      name: 'get_book_details',
+      description:
+        'Get one book from the catalog by its workId: title, authors, first publish year, page count, subjects, ' +
+        'a description and a short summary of the author from Wikipedia. Use it when the user wants to know more about ' +
+        'a book before reading or adding it. Needs a real workId (from search_books or get_shelf).',
+      parameters: {
+        type: 'object',
+        properties: {
+          workId: { type: 'string', pattern: '^OL[0-9]+W$', description: 'The Open Library workId, for example "OL27482W".' },
+        },
+        required: ['workId'],
+      },
+    },
+    run: async ({ workId }) =>
+      toText(await callApi({ path: `/api/books/${encodeURIComponent(workId)}`, tool: 'get_book_details', auth: false })),
+  },
+
+  // ----- Reading Stats (Faiz): GET /api/stats/me (operationId: getMyStats) -----
+  {
+    definition: {
+      name: 'get_reading_stats',
+      description:
+        "Get the signed-in user's reading statistics for one year: books read, pages read, average rating, " +
+        'their top subjects and a month-by-month count (always 12 months). A book counts in the year it was marked ' +
+        'as read. Use it when the user asks how much they read, what they read most, or how one year compares ' +
+        'with another (call it once per year).',
+      parameters: {
+        type: 'object',
+        properties: {
+          year: { type: 'integer', minimum: 2000, description: 'A year from 2000 to the current year (default: the current year).' },
+        },
+      },
+    },
+    run: async ({ year }) => {
+      const query = year === undefined ? '' : `?year=${encodeURIComponent(year)}`;
+      return toText(await callApi({ path: `/api/stats/me${query}`, tool: 'get_reading_stats' }));
+    },
+  },
 ];

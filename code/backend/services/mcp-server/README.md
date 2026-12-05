@@ -11,6 +11,8 @@ own authentication and validation apply. It never touches the database.
 | `list_my_shelves` | `GET /api/shelves` | Monolith | Martha |
 | `get_shelf` | `GET /api/shelves/{shelfId}` | Monolith | Martha |
 | `add_book_to_shelf` | `POST /api/shelves/{shelfId}/books` | Monolith | Martha |
+| `get_book_details` | `GET /api/books/{workId}` | Catalog | Faiz |
+| `get_reading_stats` | `GET /api/stats/me` | Reading Stats | Faiz |
 
 Each tool's description and input schema come from the service's OpenAPI file. Errors come back as
 short messages that tell the client what happened and what to do next (for example, a 404 says not to
@@ -28,6 +30,8 @@ cp .env.example .env        # optional: the defaults are the same
 npm run test:mcp            # lists the tools and calls search_books
 node src/test-client.js list_my_shelves '{}'
 node src/test-client.js get_shelf '{"shelfId":1}'
+node src/test-client.js get_book_details '{"workId":"OL27482W"}'
+node src/test-client.js get_reading_stats '{"year":2026}'
 npm run mcp:list            # the same tools/list with MCP Inspector
 npm run inspector           # Inspector's web page: call any tool with a form
 ```
