@@ -2,6 +2,7 @@
   "name": "la-librairie",
   "private": true,
   "workspaces": [
+    "backend/gateway",
     "backend/monolith",
     "backend/services/*",
     "frontend"

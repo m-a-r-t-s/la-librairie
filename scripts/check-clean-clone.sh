@@ -61,7 +61,7 @@ fi
 cd "$WORK_DIR"
 echo "  Commit: $(git log -1 --format='%h %s')"
 
-# Only the committed defaults, exactly what a grader gets
+# Only the committed defaults, exactly what the instructor gets
 cp code/.env.example code/.env
 
 # ---------------------------------------------------------------- start
