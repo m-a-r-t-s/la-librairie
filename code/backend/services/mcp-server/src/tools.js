@@ -159,4 +159,43 @@ export const tools = [
       return toText(await callApi({ path: `/api/stats/me${query}`, tool: 'get_reading_stats' }));
     },
   },
+
+  // ----- Recommendation (Jacob): GET /api/recommendations (operationId: listRecommendations) -----
+  {
+    definition: {
+      name: 'list_my_recommendations',
+      description:
+        "List the book recommendations the AI Reading Concierge made for the signed-in user, newest first: the " +
+        'recommendation id, the book (workId, title, authors), why it was picked, what the user had asked for, and ' +
+        'its status (proposed = still waiting for a decision, accepted = added to a shelf, rejected). Use it when ' +
+        'the user asks what was recommended to them, or to find a recommendation id.',
+      parameters: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['proposed', 'accepted', 'rejected'], description: 'Only recommendations with this status (default: all).' },
+          limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum number of recommendations, newest first (default 10).' },
+        },
+      },
+    },
+    run: async ({ status, limit = 10 }) => {
+      const query = status ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await callApi({ path: `/api/recommendations${query}`, tool: 'list_my_recommendations' });
+      if (!res.ok) return describeError(res);
+      // The full list repeats each book's catalog details; keep what the model needs
+      const all = res.data.recommendations;
+      const recommendations = all.slice(0, limit).map((r) => ({
+        id: r.id,
+        workId: r.workId,
+        title: r.book?.title ?? null,
+        authors: r.book?.authors ?? [],
+        explanation: r.explanation,
+        request: r.request,
+        status: r.status,
+        ...(r.reason && { reason: r.reason }),
+        createdAt: r.createdAt,
+        ...(r.decidedAt && { decidedAt: r.decidedAt }),
+      }));
+      return JSON.stringify({ total: all.length, shown: recommendations.length, recommendations });
+    },
+  },
 ];
