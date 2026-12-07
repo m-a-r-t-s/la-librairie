@@ -315,6 +315,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
   database user can only read and write data (least privilege).
 - **LLM API** (AI service): the key is a server-side environment variable (`LLM_API_KEY`, a Secret
   in Kubernetes), never committed or sent to the browser. With `AI_MOCK=true` no key is needed.
+  To get a free key: sign up at console.groq.com, then API Keys → Create API Key.
 
 ## Evidence
 
@@ -337,6 +338,33 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `newman-ai.png`: the AI service through the gateway (live mode, Groq): the Reading Concierge (picks saved as recommendations, the cached repeat, 401s and 400s) and My Reading Year (this year, the saved repeat, a year with no books, 400s, 401); 15 requests, all 43 assertions passing
 - `newman-reading-stats.png`: Reading Stats through the gateway: stats per year, the saved My Reading Year, 400s, 401s and 404s; 17 requests, all 45 assertions passing
 - `newman-metrics.png`: the dashboard data through the gateway: summary and time series, window and bucket validation, admins only (401, 403), /internal not routed; 15 requests, all 44 assertions passing
+
+## Credits and sources
+
+- **Course material (TCSS 559):** we built on the course tutorials and activities and adapted
+  each to La LibrAIrie:
+  - HTTP, Node.js and wrapping an external API (Tutorials 0–2): the Catalog's wrappers for
+    Open Library, Google Books and Wikipedia.
+  - Building and containerizing web APIs (Tutorial 3): our Dockerfiles and Docker Compose.
+  - Resource-oriented REST APIs with CRUD, and MongoDB Atlas (Tutorials 4A and 4B, Assignment 3):
+    the monolith's shelf CRUD and the moderation log in Atlas.
+  - Contract-first design with OpenAPI (Tutorials 5C and 5D, Activity 6C): the OpenAPI files,
+    Swagger UI and the service contracts in docs/contracts.md.
+  - React (Tutorials 5A and 5B, Activity 6D): the frontend.
+  - LLM-powered microservices, an API gateway and authentication (Activities 6A and 6B):
+    the AI service, the gateway and JWT handling.
+  - REST vs. GraphQL, and GraphQL in microservices (Activities 7A and 7B): the GraphQL service
+    and the comparison in the final report.
+  - Kubernetes (Activities 8A and 8B, Assignment 4): the manifests and running on minikube.
+  - MCP and agents (Activities 9A and 9B): the MCP server (bonus), with `registerTool`,
+    `fromJsonSchema` and the stdio transport.
+- **Libraries:** Express, pg, the MongoDB Node.js driver, jsonwebtoken, swagger-ui-express, yaml,
+  dotenv and cors (backend); GraphQL Yoga, graphql and DataLoader (GraphQL service); Zod (AI service);
+  the MCP TypeScript SDK (`@modelcontextprotocol/server` and `client`); React, React Router, Vite and
+  Fontsource (Lato, Pacifico) for the frontend.
+- **External APIs:** Open Library, Google Books, the Wikipedia REST API, and Groq for the LLM.
+- **Tools:** Postman and Newman, Docker, minikube, MongoDB Atlas, Render.
+- **Generative AI:** see the AI Use Statement below.
 
 ## AI Use Statement
 
