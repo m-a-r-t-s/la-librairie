@@ -14,7 +14,7 @@ Full details in [`openapi.yaml`](openapi.yaml), served with Swagger UI at `/api-
 | GET | `/health` | 200 when the service and its database are up, 503 otherwise |
 | GET | `/api/books/search?q=&author=&subject=&limit=` | Search Open Library, or Google Books if it's down (`source`, `X-Source`); normalized results, each cached (`limit` 1–50, default 10) |
 | GET | `/api/books/{workId}` | One book: from the cache, or fetched and cached (`X-Cache: HIT/MISS`), plus `description` and `authorSummary`; 404 if unknown |
-| GET | `/api/books?ids=OL27448W,OL82563W` | Up to 50 books in one request: `{ books, missing }`, in the order given (used by GraphQL's DataLoader) |
+| GET | `/api/books?ids=OL27448W,OL82563W` | Up to 50 books in one request: `{ books, missing, unavailable }`, in the order given (used by GraphQL's DataLoader). One slow book is listed in `unavailable` instead of failing the request |
 
 All three book endpoints are public (no token), as in the gateway's routes. Errors use the
 shared `{ error, details? }` format: 400 invalid input, 404 unknown work, 503 / 504 Open Library
@@ -27,9 +27,12 @@ As agreed in docs/contracts.md, section 5:
 
 | API | Timeout | Retry | If it fails |
 |---|---|---|---|
-| Open Library | 3 s | once, after 300 ms, only on 5xx or network errors | search falls back to Google Books |
-| Google Books | 3 s | none | search: 502 / 504; details: the extras stay null |
+| Open Library | 6 s | once, after 300 ms, only on 5xx or network errors | search falls back to Google Books |
+| Google Books | 3 s, or what is left of the search's 7 s | none | search: 502 / 504; details: the extras stay null |
 | Wikipedia (author summary) | 2 s | once | `authorSummary: null` |
+
+A whole search, fallback included, stops at 7 s; book details at 6.5 s (the AI service waits 8 s,
+GraphQL 7 s). Open Library's searches often take 2–3.5 s, so it gets 6 s.
 
 - **Search fallback.** Google Books has no Open Library work IDs. A fallback result that matches a
   book in our cache (same title and author) comes back as that cached book; the others have

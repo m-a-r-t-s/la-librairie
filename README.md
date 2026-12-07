@@ -19,12 +19,12 @@ Each service has its own folder and README with its setup, configuration, and te
 | Monolith (core backend) | [`monolith/`](code/backend/monolith/) | JWT auth with roles, shelves, reading history, admin moderation | Martha | Running |
 | API gateway | [`gateway/`](code/backend/gateway/) | Single entry point (port 8080): routing, JWT check, request IDs, metrics reporting | Martha | Running |
 | GraphQL service | [`graphql-service/`](code/backend/services/graphql-service/) | One query for the My Shelves page, composed from the monolith and the Catalog; role-protected mutations | Martha | Running |
-| AI service | [`ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Skeleton: concierge works in mock mode |
+| AI service | [`ai-service/`](code/backend/services/ai-service/) | Runs the AI chains (Reading Concierge, My Reading Year); the only service holding the LLM key | Jacob | Running: concierge and My Reading Year (Groq or mock); saves picks to the Recommendation service and Reading Years to Reading Stats; reports AI usage to Metrics; Kubernetes manifest |
 | Catalog service | [`catalog-service/`](code/backend/services/catalog-service/) | Book search and details (Open Library, Google Books, Wikipedia); the only writer of the books cache | Faiz (extraction: Jacob) | Running: search, details, batch lookup; timeouts and retries; Google Books fallback; Wikipedia author summaries |
 | Recommendation service | [`recommendation-service/`](code/backend/services/recommendation-service/) | Stores AI picks and the user's decisions; accepting adds the book to a shelf | Jacob | Running: list, accept, reject; saves picks for the AI service |
 | Reading Stats service | [`reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
 | Metrics service | [`metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
-| Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha) | Running: app shell, login, routes; My Shelves page; other pages are placeholders |
+| Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha; AI pages: Jacob) | Running: app shell, login, routes, Search, My Shelves, AI Recommendations, My Reading Year, Reading Stats and the live Analytics dashboard |
 
 ## Project structure
 
@@ -42,7 +42,7 @@ la-librairie/
 │   │   │   ├── Dockerfile, .dockerignore
 │   │   │   └── .env.example  Variables for running the monolith without Docker
 │   │   └── services/
-│   │       ├── ai-service/              AI Reading Concierge and My Reading Year
+│   │       ├── ai-service/              AI Reading Concierge and My Reading Year (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── catalog-service/         Book search and details (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── graphql-service/         GraphQL API for My Shelves
 │   │       ├── metrics-service/         Request and AI usage metrics
@@ -63,7 +63,7 @@ la-librairie/
 ## Prerequisites
 
 - **Docker Desktop** (running)
-- **Node.js 18+** and npm (only needed to run services outside Docker, and for Newman)
+- **Node.js 20.19+** (22 LTS recommended, as in the Docker images) and npm (only needed to run services or the frontend outside Docker, and for Newman)
 - For Kubernetes: **minikube** and **kubectl**
 
 ## 1. Configure
@@ -91,6 +91,8 @@ files (in `code/backend/monolith/.env` it is part of `DATABASE_URL`).
 **With the defaults, no API key or cloud account is needed:** a clean clone starts with
 `AI_MOCK=true` and an empty `MONGODB_URI`.
 
+For live AI answers, add `AI_MOCK=false`, `LLM_API_KEY` and `LLM_MODEL` (e.g. `openai/gpt-oss-120b` on Groq) to `code/.env` and run `docker compose up -d`. With the mock, the Concierge and My Reading Year pages show a "Demo mode" badge.
+
 ## 2. Run with Docker
 
 From the code/ folder (all docker compose commands in this README run from there):
@@ -111,6 +113,7 @@ docker compose down -v           # stop AND delete the database (schema and samp
 | http://localhost:8080/graphql | GraphQL (GraphiQL in a browser) |
 | http://localhost:3000/api-docs | Swagger UI for the monolith |
 | http://localhost:3002/api-docs | Swagger UI for the Catalog service |
+| http://localhost:3001/api-docs | Swagger UI for the AI service |
 | http://localhost:3003/api-docs | Swagger UI for the Recommendation service |
 | http://localhost:3000, http://localhost:3002, http://localhost:4000 | The monolith, the Catalog and GraphQL directly, for testing |
 
@@ -192,12 +195,16 @@ port 3000. Other services work the same way, e.g. `npm run dev -w backend/servic
   | `history.postman_collection.json` | monolith (3000) | Reading history, its filters, and who may read it (401, 404, admin) |
   | `graphql.postman_collection.json` | gateway (8080) | Every GraphQL query and mutation, roles (`FORBIDDEN`), depth limit, invalid input |
   | `admin.postman_collection.json` | gateway (8080) | Admin moderation: 401/403, rename and delete any shelf, the moderation log |
+  | `reading-stats.postman_collection.json` | gateway (8080) | Reading stats per year (totals add up by month), the saved My Reading Year, 400/401/404 |
+  | `metrics.postman_collection.json` | gateway (8080) | Dashboard data: summary and timeseries, window/bucket validation, admins only (401/403), `/internal` not routed |
 
   ```
   npx newman run tests/shelves.postman_collection.json
   npx newman run tests/graphql.postman_collection.json
   npx newman run tests/admin.postman_collection.json
   npx newman run tests/history.postman_collection.json
+  npx newman run tests/reading-stats.postman_collection.json
+  npx newman run tests/metrics.postman_collection.json
   ```
   - **Clean-clone check:** `scripts/check-clean-clone.sh` clones `main` (or a branch: `scripts/check-clean-clone.sh <branch>`), starts the stack with only the `.env.example` defaults, runs every collection, and removes everything again. Stop your own stack first.
 
@@ -327,6 +334,9 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `newman-graphql.png`: the GraphQL collection through the gateway, all assertions passing
 - `newman-admin.png`: admin moderation and the moderation log through the gateway, all assertions passing
 - `newman-history.png`: reading history and its access rules (401, 404, admin) against the local stack, all assertions passing
+- `newman-ai.png`: the AI service through the gateway (live mode, Groq): the Reading Concierge (picks saved as recommendations, the cached repeat, 401s and 400s) and My Reading Year (this year, the saved repeat, a year with no books, 400s, 401); 15 requests, all 43 assertions passing
+- `newman-reading-stats.png`: Reading Stats through the gateway: stats per year, the saved My Reading Year, 400s, 401s and 404s; 17 requests, all 45 assertions passing
+- `newman-metrics.png`: the dashboard data through the gateway: summary and time series, window and bucket validation, admins only (401, 403), /internal not routed; 15 requests, all 44 assertions passing
 
 ## AI Use Statement
 

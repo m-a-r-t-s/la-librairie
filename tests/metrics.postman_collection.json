@@ -1,0 +1,691 @@
+{
+  "info": {
+    "name": "La LibrAIrie - Metrics",
+    "description": "Metrics service (owner: Faiz): GET /api/metrics/summary?window= and GET /api/metrics/timeseries?window=&bucket=, the data behind the Analytics dashboard, through the gateway. Admins only: no token is 401, a reader's token is 403. The gateway reports every request to the service, so the summary already counts this run's own logins. /internal/metrics/* is only for the other services and is not routed by the gateway. Logs in as reader1 and admin first (local dev logins). Needs the stack running (docker compose up). Run: npx newman run tests/metrics.postman_collection.json",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Setup",
+      "item": [
+        {
+          "name": "Log in as reader1 (saves the token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with a token\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.token).to.be.a(\"string\"); });",
+                  "pm.collectionVariables.set(\"readerToken\", body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{readerLogin}}\",\n  \"password\": \"{{readerPassword}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Log in as admin (saves the admin token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200 with a token\", () => { pm.expect(pm.response.code).to.eql(200); pm.expect(body.token).to.be.a(\"string\"); });",
+                  "pm.collectionVariables.set(\"adminToken\", body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Summary",
+      "item": [
+        {
+          "name": "Summary - default window (15m)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"request totals\", () => {",
+                  "  const r = body.requests;",
+                  "  [\"total\", \"errors\", \"clientErrors\", \"errorRate\", \"perMinute\"].forEach((k) => pm.expect(r[k], k).to.be.a(\"number\"));",
+                  "  pm.expect(r.errorRate).to.be.within(0, 1);",
+                  "  pm.expect(r.errors + r.clientErrors).to.be.at.most(r.total);",
+                  "});",
+                  "pm.test(\"services, busiest paths and AI usage\", () => {",
+                  "  pm.expect(body.services).to.be.an(\"array\");",
+                  "  pm.expect(body.topPaths).to.be.an(\"array\");",
+                  "  [\"total\", \"failures\", \"live\", \"mock\", \"totalTokens\"].forEach((k) => pm.expect(body.ai[k], k).to.be.a(\"number\"));",
+                  "  pm.expect(body.ai.chains).to.be.an(\"array\");",
+                  "});",
+                  "pm.test(\"from and to are times\", () => pm.expect(Date.parse(body.to) - Date.parse(body.from)).to.be.above(0));",
+                  "pm.test(\"window is 15m\", () => pm.expect(body.window).to.eql(\"15m\"));",
+                  "pm.test(\"counts this run's own logins (gateway reports every request)\", () => {",
+                  "  pm.expect(body.requests.total).to.be.above(0);",
+                  "  pm.expect(body.services.map((s) => s.service)).to.include(\"monolith\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Summary - last hour",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"request totals\", () => {",
+                  "  const r = body.requests;",
+                  "  [\"total\", \"errors\", \"clientErrors\", \"errorRate\", \"perMinute\"].forEach((k) => pm.expect(r[k], k).to.be.a(\"number\"));",
+                  "  pm.expect(r.errorRate).to.be.within(0, 1);",
+                  "  pm.expect(r.errors + r.clientErrors).to.be.at.most(r.total);",
+                  "});",
+                  "pm.test(\"services, busiest paths and AI usage\", () => {",
+                  "  pm.expect(body.services).to.be.an(\"array\");",
+                  "  pm.expect(body.topPaths).to.be.an(\"array\");",
+                  "  [\"total\", \"failures\", \"live\", \"mock\", \"totalTokens\"].forEach((k) => pm.expect(body.ai[k], k).to.be.a(\"number\"));",
+                  "  pm.expect(body.ai.chains).to.be.an(\"array\");",
+                  "});",
+                  "pm.test(\"from and to are times\", () => pm.expect(Date.parse(body.to) - Date.parse(body.from)).to.be.above(0));",
+                  "pm.test(\"window is 1h\", () => pm.expect(body.window).to.eql(\"1h\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/summary?window=1h",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "window",
+                  "value": "1h"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Summary - 400 window longer than 1h",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));",
+                  "pm.test(\"explains the problem\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"window must look like\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/summary?window=2h",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "window",
+                  "value": "2h"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Summary - 400 window is not a duration",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));",
+                  "pm.test(\"explains the problem\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"window must look like\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/summary?window=soon",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "window",
+                  "value": "soon"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Summary - 400 unknown parameter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));",
+                  "pm.test(\"explains the problem\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"Unknown query parameter\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/summary?service=monolith",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "service",
+                  "value": "monolith"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Timeseries",
+      "item": [
+        {
+          "name": "Timeseries - default (15m in 10s buckets = 90 points)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"points are in time order, one bucket apart\", () => {",
+                  "  const times = body.points.map((p) => Date.parse(p.time));",
+                  "  const gaps = new Set(times.slice(1).map((t, i) => t - times[i]));",
+                  "  pm.expect(gaps.size).to.eql(1);",
+                  "});",
+                  "pm.test(\"every point has the chart values\", () => body.points.forEach((p) => {",
+                  "  [\"requests\", \"errors\", \"clientErrors\", \"aiRequests\", \"aiFailures\", \"aiTokens\"].forEach((k) => pm.expect(p[k], k).to.be.a(\"number\"));",
+                  "  pm.expect(p.avgLatencyMs === null || typeof p.avgLatencyMs === \"number\").to.be.true;",
+                  "}));",
+                  "pm.test(\"90 points\", () => { pm.expect(body.window).to.eql(\"15m\"); pm.expect(body.bucket).to.eql(\"10s\"); pm.expect(body.points).to.have.lengthOf(90); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/timeseries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "timeseries"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Timeseries - 5m in 5s buckets (60 points, the dashboard's live view)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"points are in time order, one bucket apart\", () => {",
+                  "  const times = body.points.map((p) => Date.parse(p.time));",
+                  "  const gaps = new Set(times.slice(1).map((t, i) => t - times[i]));",
+                  "  pm.expect(gaps.size).to.eql(1);",
+                  "});",
+                  "pm.test(\"every point has the chart values\", () => body.points.forEach((p) => {",
+                  "  [\"requests\", \"errors\", \"clientErrors\", \"aiRequests\", \"aiFailures\", \"aiTokens\"].forEach((k) => pm.expect(p[k], k).to.be.a(\"number\"));",
+                  "  pm.expect(p.avgLatencyMs === null || typeof p.avgLatencyMs === \"number\").to.be.true;",
+                  "}));",
+                  "pm.test(\"60 points\", () => pm.expect(body.points).to.have.lengthOf(60));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/timeseries?window=5m&bucket=5s",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "timeseries"
+              ],
+              "query": [
+                {
+                  "key": "window",
+                  "value": "5m"
+                },
+                {
+                  "key": "bucket",
+                  "value": "5s"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Timeseries - 400 window is not a whole number of buckets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));",
+                  "pm.test(\"explains the problem\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"whole number of buckets\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/timeseries?window=5m&bucket=7s",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "timeseries"
+              ],
+              "query": [
+                {
+                  "key": "window",
+                  "value": "5m"
+                },
+                {
+                  "key": "bucket",
+                  "value": "7s"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Timeseries - 400 too many points (1h in 1s buckets)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));",
+                  "pm.test(\"explains the problem\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"at most 360 points\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/timeseries?window=1h&bucket=1s",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "timeseries"
+              ],
+              "query": [
+                {
+                  "key": "window",
+                  "value": "1h"
+                },
+                {
+                  "key": "bucket",
+                  "value": "1s"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Who may read metrics",
+      "item": [
+        {
+          "name": "No token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));",
+                  "pm.test(\"explains the problem\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"Missing token\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "summary"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Reader token (403, admins only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "summary"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{readerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reader token on timeseries (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"JSON error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics/timeseries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "metrics",
+                "timeseries"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{readerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Internal event endpoint is not reachable through the gateway (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404: users cannot post fake traffic\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/internal/metrics/requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "internal",
+                "metrics",
+                "requests"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service\": \"monolith\",\n  \"method\": \"GET\",\n  \"path\": \"/fake\",\n  \"status\": 200,\n  \"durationMs\": 1\n}"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "readerLogin",
+      "value": "reader1"
+    },
+    {
+      "key": "readerPassword",
+      "value": "reader1-password"
+    },
+    {
+      "key": "adminLogin",
+      "value": "admin"
+    },
+    {
+      "key": "adminPassword",
+      "value": "admin-password"
+    },
+    {
+      "key": "readerToken",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    }
+  ]
+}

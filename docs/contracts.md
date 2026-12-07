@@ -152,7 +152,7 @@ reaches the Catalog as `GET /api/books/OL27448W`.
 |---|---|---|
 | `GET /api/books/search?q=&author=&subject=&limit=` | ✅ exists | `{ query, count, results: [Book] }` (limit 1–50, default 10) |
 | `GET /api/books/{workId}` | ✅ exists | `Book`, header `X-Cache: HIT/MISS`; 404 if unknown |
-| `GET /api/books?ids=OL27448W,OL82563W` | ✅ new | `{ books: [Book], missing: [workId] }`, at most 50 IDs, order of `ids` kept |
+| `GET /api/books?ids=OL27448W,OL82563W` | ✅ new | `{ books: [Book], missing: [workId], unavailable: [workId] }`, at most 50 IDs, order of `ids` kept. `unavailable`: not cached and Open Library too slow or down (the batch still answers within about 6.5 s with the other books) |
 
 The batch endpoint lets GraphQL's DataLoader fetch every book on a page in **one** request.
 
@@ -179,11 +179,13 @@ shelf entries reference them.
 
 | API | Timeout | Retry | If it fails |
 |---|---|---|---|
-| Open Library | 3 s | once, after 300 ms, only on 5xx or network errors | fall back to Google Books |
-| Google Books | 3 s | none | error (502/504) |
+| Open Library | 6 s | once, after 300 ms, only on 5xx or network errors | fall back to Google Books |
+| Google Books | 3 s, or what is left of the search's 7 s | none | error (502/504) |
 | Wikipedia (author summary) | 2 s | once | `authorSummary: null` |
 
-Worst case about 6 s per book. Callers should allow at least 7 s (GraphQL does).
+A whole search, fallback included, stops at 7 s, and book details at 6.5 s. Callers should allow at
+least 7 s (GraphQL does; the AI service allows 8 s). Open Library's searches often take 2–3.5 s,
+so its timeout is 6 s (was 3 s; agreed with Faiz).
 
 ---
 
@@ -199,8 +201,8 @@ from the token's `sub` and forwards the user's `Authorization` header to every s
 
 | Endpoint | Purpose | Response |
 |---|---|---|
-| `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain). `request`: 1–500 characters | **201** when picks were saved: `{ followUpQuestion: null, picks: [{ recommendationId, workId, explanation, book: Book }], toolsUsed, mode, cached }`. **200** when nothing was saved: `{ followUpQuestion, picks: [], message?, toolsUsed, mode, cached }` (request too vague, or no new matches) |
-| `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain). `year`: 2000 to the current year | **200** `{ year, stats: { booksRead, pagesRead, averageRating }, headline, topSubjects, favoriteBook: { workId, title, why }, highlights, suggestionForNextYear, mode, cached }` |
+| `POST /api/ai/concierge` `{ request }` | Reading Concierge (tool-calling chain). `request`: 1–500 characters | **201** when this request saved picks: `{ followUpQuestion: null, picks: [{ recommendationId, workId, explanation, book: Book }], toolsUsed, mode, saved: true, cached: false }`. **200** for everything else: no picks (`{ followUpQuestion, picks: [], message?, … saved: false }`: request too vague, or no new matches); a cached answer (`cached: true`, the same picks and `recommendationId`s as before); or picks that could not be saved because the Recommendation service is down (`saved: false`, picks without `recommendationId`, so they can be shown but not accepted) |
+| `POST /api/ai/reading-year` `{ year }` | My Reading Year (fixed chain). `year`: 2000 to the current year | **200** `{ year, stats: { booksRead, pagesRead, averageRating }, headline, topSubjects, favoriteBook: { workId, title, why }, highlights, suggestionForNextYear, mode, cached }`. A year with no books read: `favoriteBook: null`, empty `topSubjects` and `highlights`, a fixed headline (no LLM call, not saved) |
 
 This replaces `POST /api/users/{userId}/recommendations` from Weekly Report 2: the user now comes
 from the token, and `/api/ai/*` keeps the gateway's routing simple (`/api/users/*` is the monolith).
@@ -209,24 +211,31 @@ from the token, and `/api/ai/*` keeps the gateway's routing simple (`/api/users/
   and `explanation`; Reading Year's `headline`, `topSubjects`, `favoriteBook.workId` and `why`,
   `highlights`, `suggestionForNextYear`). It is checked with a Zod schema, with one retry.
   **Our code adds** `recommendationId`, `book`, `toolsUsed`, `stats`, `favoriteBook.title`,
-  `mode` and `cached`, and drops any `workId` that it did not verify.
+  `mode`, `saved` and `cached`, and drops any `workId` that it did not verify.
 - **`mode`** is `"live"` (the LLM answered), `"mock"` (`AI_MOCK=true` or no key) or `"fallback"`
   (the LLM provider was down, slow or rate-limited (429), so the mock client answered instead;
   every other step still ran for real).
-- **Concierge chain:** history (monolith, `excludeShelved=true`) → tool loop (`searchBooks`,
-  `getBookDetails`, `getReadingHistory`; at most 5 calls) → verify candidates (Catalog) → rank →
-  save as `proposed` (`POST /internal/recommendations`) → response.
-- **Reading Year chain:** `GET /api/stats/me/reading-year` first; if a saved result exists and its
-  `stats` still match `GET /api/stats/me`, return it with `cached: true` and **no LLM call**.
-  Otherwise history (monolith, `status=read`) + stats → one LLM call → validate (the favorite book
-  must be one of the user's read books) → `PUT /api/stats/me/reading-year` → response.
+- **Concierge chain:** history (monolith, `excludeShelved=true`) + rejected recommendations
+  (`GET /api/recommendations?status=rejected`) → tool loop (`searchBooks`, `getBookDetails`,
+  `getReadingHistory`; at most 5 calls; search results without a `workId` are skipped) → verify
+  candidates (Catalog; not shelved, not rejected) → rank → save as `proposed`
+  (`POST /internal/recommendations`) → response. The Recommendation service is optional for the
+  concierge: if it is down, rejected books can't be excluded and picks aren't saved
+  (`saved: false`), but the user still gets an answer.
+- **Reading Year chain:** `GET /api/stats/me` and `GET /api/stats/me/reading-year`; if a result
+  was saved in the same `mode` and its `stats` (books, pages, average rating) still match, return
+  it with `cached: true` and **no LLM call**. Otherwise the books read that year (monolith history,
+  `status=read`, counted like Reading Stats: last updated in that year, each book once) → one LLM
+  call → validate (the favorite book must be one of those books) → `PUT
+  /api/stats/me/reading-year` → response. A fallback answer is not saved, and a failed save still
+  returns the answer. Reading Stats is required: if it is down, 503.
 - **Errors:** 400 invalid body; 401 no or invalid token; 502 the LLM's output was still invalid
-  after one retry, or a service answered unexpectedly; 503 a service it needs is down, or the
-  whole request took over 30 s. Nothing is saved on an error.
+  after one retry, or a service answered unexpectedly; 503 a service it needs is down (for
+  the concierge: the monolith or the Catalog; for Reading Year: the monolith or Reading Stats), or the whole request took over 30 s. Nothing is saved on an error.
 - **Concierge cache (cost control):** the same user sending the same request (case and spacing
   ignored) with unchanged shelves within 10 minutes gets the previous answer with `cached: true`
-  and no LLM calls. Any change to the user's shelves gives a fresh answer; fallback answers are
-  never cached.
+  and no LLM calls. Any change to the user's shelves, or rejecting a pick, gives a fresh answer;
+  fallback answers and picks that could not be saved are never cached.
 - **Metrics:** after each chain, one `POST /internal/metrics/ai` event (section 7).
 
 ### Recommendation service (Jacob)
@@ -292,6 +301,11 @@ routes `/internal/*`, so users can't post fake traffic.
 |---|---|---|
 | `POST /internal/metrics/requests` | gateway, after each response | `{ requestId, service, method, path, status, durationMs, timestamp }` |
 | `POST /internal/metrics/ai` | ai-service, after each chain | `{ chain, model, mock, ok, durationMs, promptTokens, completionTokens, timestamp }` |
+
+✅ **Built (Jacob).** One AI event per chain run: `chain` is `concierge` or `reading-year`; `mock` is
+true when the mock client answered (mock mode, or a fallback after the provider failed); `model` is
+null in mock mode; `ok: false` for a failed run. A cached concierge answer or saved Reading Year is
+reported with 0 tokens. Requests rejected before the chain (400, 401) are not reported.
 
 **Dashboard reads** (through the gateway, `admin` only):
 

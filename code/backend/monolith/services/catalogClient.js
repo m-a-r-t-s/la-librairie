@@ -55,6 +55,8 @@ async function getWorkById(workId) {
 
   const body = await response.json().catch(() => null);
   if (!body || !Array.isArray(body.books)) throw new ApiError(502, 'The catalog returned an unexpected error');
+  // Open Library didn't answer in time for this book: "try again", not "no such work"
+  if (body.unavailable?.includes(workId)) throw catalogUnavailable('Open Library is slow right now. Please try again.');
   return body.books[0] ?? null;   // unknown work: listed in "missing" instead
 }
 

@@ -58,7 +58,7 @@ async function attemptOnce(api, url, timeoutMs) {
   }
 }
 
-/** Open Library's retry rule: server errors (5xx) and network errors; not timeouts (the 3 s are spent) or 4xx */
+/** Open Library's retry rule: server errors (5xx) and network errors; not timeouts (the time is spent) or 4xx */
 const transient = (err) => err.kind === 'network' || (err.kind === 'status' && err.status >= 500);
 
 /** Wikipedia's retry rule: anything but a 4xx answer (its timeout is short: 2 s) */

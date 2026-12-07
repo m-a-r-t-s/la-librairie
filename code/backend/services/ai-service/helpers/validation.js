@@ -24,4 +24,22 @@ function parseConciergeBody(body) {
   return request.trim();
 }
 
-module.exports = { parseConciergeBody };
+const MIN_YEAR = 2000;
+
+// Validate the POST /api/ai/reading-year body and return the year (2000 to the current year)
+function parseReadingYearBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ApiError(400, 'Request body must be a JSON object');
+  }
+  const unknown = Object.keys(body).filter((key) => key !== 'year');
+  if (unknown.length) {
+    throw new ApiError(400, `Unknown field(s): ${unknown.join(', ')}`, ['Allowed fields: year']);
+  }
+  const thisYear = new Date().getUTCFullYear();
+  if (!Number.isInteger(body.year) || body.year < MIN_YEAR || body.year > thisYear) {
+    throw new ApiError(400, 'Invalid request body', [`year is required: a whole year from ${MIN_YEAR} to ${thisYear}`]);
+  }
+  return body.year;
+}
+
+module.exports = { parseConciergeBody, parseReadingYearBody };

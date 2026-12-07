@@ -1,0 +1,70 @@
+/* La LibrAIrie - Book Search page styles (owner: Faiz). Every class starts with "srch-";
+   colours, buttons, cards and notices come from the app shell (styles/app.css). */
+
+.srch-form { margin-bottom: 18px; }
+.srch-label { display: block; font-weight: 700; margin-bottom: 6px; }
+.srch-row { display: flex; gap: 10px; }
+.srch-input { flex: 1; min-width: 0; }
+.srch-more { margin-top: 10px; font-size: 0.9rem; }
+.srch-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 14px; margin-top: 10px; }
+.srch-extra .field { margin-bottom: 0; }
+
+.srch-hint { margin-top: 8px; }
+.srch-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.srch-chip {
+  font: inherit; font-size: 0.9rem; cursor: pointer; color: var(--accent-dark); background: var(--accent-soft);
+  border: 1px solid transparent; border-radius: 999px; padding: 4px 12px;
+}
+.srch-chip:hover { border-color: var(--accent); }
+.srch-status { margin: 4px 0 12px; }
+
+/* Results */
+.srch-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.srch-card {
+  width: 100%; height: 100%; display: flex; gap: 14px; align-items: flex-start; padding: 14px; text-align: left;
+  font: inherit; color: var(--text); cursor: pointer; transition: border-color 0.15s, transform 0.15s;
+}
+.srch-card:hover:not(:disabled), .srch-card.is-active { border-color: var(--accent); transform: translateY(-1px); }
+.srch-card:disabled { cursor: default; opacity: 0.75; }
+.srch-card-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.srch-card-title { font-weight: 700; color: var(--accent-dark); }
+.srch-card-meta { font-size: 0.88rem; }
+
+.srch-cover { flex: none; border-radius: 6px; overflow: hidden; background: #f4f2ee; display: flex; align-items: center; justify-content: center; }
+.srch-cover img { width: 100%; height: 100%; object-fit: cover; }
+.srch-cover--m { width: 64px; height: 96px; font-size: 1.6rem; }
+.srch-cover--l { width: 110px; height: 165px; font-size: 2.4rem; }
+
+/* Details panel */
+.srch-overlay {
+  position: fixed; inset: 0; z-index: 20; background: rgba(31, 35, 48, 0.45);
+  display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; overflow-y: auto;
+}
+.srch-details { position: relative; width: min(720px, 100%); padding: 24px; outline: none; }
+.srch-close {
+  position: absolute; top: 10px; right: 12px; font-size: 1.6rem; line-height: 1; background: none; border: none;
+  cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 6px;
+}
+.srch-close:hover { background: var(--accent-soft); color: var(--accent-dark); }
+.srch-details-head { display: flex; gap: 18px; align-items: flex-start; margin-bottom: 14px; }
+.srch-details-title { margin: 0 32px 4px 0; font-size: 1.5rem; }
+.srch-details-meta { margin: 0 0 4px; }
+.srch-tags { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.srch-tags li { font-size: 0.8rem; color: var(--accent-dark); background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; }
+.srch-h3 { margin: 20px 0 6px; font-size: 1.1rem; }
+.srch-desc { margin: 0 0 10px; white-space: pre-line; }
+.srch-source { margin: 0; font-size: 0.88rem; }
+.srch-source + .srch-source { margin-top: 12px; }
+
+/* Add to shelf */
+.srch-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px; border-radius: var(--radius); background: #f7f6f2; margin: 0; }
+p.srch-add { display: block; }
+.srch-add-field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 0.88rem; }
+.srch-add-result { flex-basis: 100%; margin: 4px 0 0; font-size: 0.92rem; }
+.srch-add-result.is-ok { color: #1f6b3a; }
+.srch-add-result.is-error { color: var(--danger); }
+
+@media (max-width: 560px) {
+  .srch-row { flex-direction: column; }
+  .srch-details-head { flex-direction: column; }
+}

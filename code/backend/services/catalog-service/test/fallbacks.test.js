@@ -64,7 +64,8 @@ before(async () => {
     hits[api] += 1;
     const mode = behavior[api] ?? 'ok';
     if (mode === '500' || (mode === '500-then-ok' && hits[api] === 1)) return json(res, 500, {});
-    if (mode === 'slow') return setTimeout(() => json(res, 200, {}), 4000);
+    if (mode === 'slow') return setTimeout(() => json(res, 200, {}), 8000);   // longer than any timeout
+    if (api === 'ol' && rest === '/works/OL888W.json') return setTimeout(() => json(res, 200, {}), 8000);   // one slow book
     if (api === 'ol') return OL[rest] ? json(res, 200, OL[rest]) : json(res, 404, {});
     if (api === 'gb') return json(res, 200, { items: GB_VOLUMES });
     if (api === 'wiki') { const page = WIKI[decodeURIComponent(rest.replace('/page/summary/', ''))]; return page ? json(res, 200, page) : json(res, 404, {}); }
@@ -114,7 +115,7 @@ test('when Open Library is down, search falls back to Google Books', async () =>
   assert.equal('description' in results[1], false);      // search results have no description
 });
 
-test('a timeout is not retried, and the fallback still answers (about 3 s)', async () => {
+test('a timeout is not retried, and the fallback still answers (about 6 s)', async () => {
   behavior.ol = 'slow';
   const restore = quiet();
   const started = Date.now();
@@ -123,7 +124,19 @@ test('a timeout is not retried, and the fallback still answers (about 3 s)', asy
   const took = Date.now() - started;
   assert.equal(source, 'googlebooks');
   assert.equal(hits.ol, 1);
-  assert.ok(took >= 2900 && took < 4500, `took ${took} ms`);
+  assert.ok(took >= 5900 && took < 7000, `took ${took} ms`);
+});
+
+test('a search never takes more than its 7 s, even when both are slow (504)', async () => {
+  behavior.ol = 'slow';
+  behavior.gb = 'slow';
+  const restore = quiet();
+  const started = Date.now();
+  await assert.rejects(service().searchBooks({ q: 'dune', limit: 5 }), (err) => err.status === 504);
+  restore();
+  const took = Date.now() - started;
+  assert.equal(hits.gb, 1);                              // Google Books got the time that was left
+  assert.ok(took >= 6900 && took < 7500, `took ${took} ms`);
 });
 
 test('when both are down, search fails with 502', async () => {
@@ -196,4 +209,26 @@ test('details of a book we don\'t have yet need Open Library: a timeout is a 504
   await assert.rejects(service().getBookDetails('OL45804W'), (err) => err.status === 504);
   restore();
   assert.equal(hits.ol, 1);
+});
+
+test('batch: one slow book is listed as unavailable; the others still come back in time', async () => {
+  books.set('OL1W', { work_id: 'OL1W', title: 'Dune', authors: ['Frank Herbert'], cover_id: 5, subjects: [], first_publish_year: 1965, page_count: 412 });
+  const restore = quiet();
+  const started = Date.now();
+  const result = await service().getWorksByIds(['OL1W', 'OL45804W', 'OL888W', 'OL999W']);
+  restore();
+  const took = Date.now() - started;
+  assert.deepEqual(result.books.map((b) => b.workId), ['OL1W', 'OL45804W']);
+  assert.deepEqual(result.missing, ['OL999W']);
+  assert.deepEqual(result.unavailable, ['OL888W']);
+  assert.ok(took < 7000, `took ${took} ms`);           // the batch's 6.5 s budget, under GraphQL's 7 s
+});
+
+test('batch: when Open Library is down, uncached books are unavailable, cached ones still load', async () => {
+  behavior.ol = '500';
+  books.set('OL1W', { work_id: 'OL1W', title: 'Dune', authors: ['Frank Herbert'], cover_id: 5, subjects: [], first_publish_year: 1965, page_count: 412 });
+  const restore = quiet();
+  const result = await service().getWorksByIds(['OL1W', 'OL45804W']);
+  restore();
+  assert.deepEqual([result.books.map((b) => b.workId), result.missing, result.unavailable], [['OL1W'], [], ['OL45804W']]);
 });

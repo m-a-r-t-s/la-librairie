@@ -28,11 +28,12 @@ const getBook = asyncHandler(async (req, res) => {
 });
 
 // GET /api/books?ids=OL27448W,OL82563W (at most 50): many books in one request, e.g. for
-// GraphQL's DataLoader. Unknown IDs are listed in "missing" instead of failing the request.
+// GraphQL's DataLoader. Unknown IDs are listed in "missing", and books Open Library didn't
+// return in time in "unavailable", instead of failing the whole request.
 const getBooks = asyncHandler(async (req, res) => {
   const ids = parseIdsQuery(req.query);
-  const { books, missing } = await catalogService.getWorksByIds(ids);
-  res.status(200).json({ books, missing });
+  const { books, missing, unavailable } = await catalogService.getWorksByIds(ids);
+  res.status(200).json({ books, missing, unavailable });
 });
 
 module.exports = { searchBooks, getBook, getBooks };
