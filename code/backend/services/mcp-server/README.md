@@ -14,6 +14,8 @@ own authentication and validation apply. It never touches the database.
 | `get_book_details` | `GET /api/books/{workId}` | Catalog | Faiz |
 | `get_reading_stats` | `GET /api/stats/me` | Reading Stats | Faiz |
 | `list_my_recommendations` | `GET /api/recommendations` | Recommendation | Jacob |
+| `accept_recommendation` | `PATCH /api/recommendations/{id}` (`status: accepted`, adds the book to a shelf) | Recommendation | Jacob |
+| `reject_recommendation` | `PATCH /api/recommendations/{id}` (`status: rejected`) | Recommendation | Jacob |
 
 Each tool's description and input schema come from the service's OpenAPI file. Errors come back as
 short messages that tell the client what happened and what to do next (for example, a 404 says not to
@@ -34,6 +36,7 @@ node src/test-client.js get_shelf '{"shelfId":1}'
 node src/test-client.js get_book_details '{"workId":"OL27482W"}'
 node src/test-client.js get_reading_stats '{"year":2026}'
 node src/test-client.js list_my_recommendations '{"status":"proposed","limit":3}'
+node src/test-client.js reject_recommendation '{"recommendationId":1,"reason":"notNow"}'
 npm run mcp:list            # the same tools/list with MCP Inspector
 npm run inspector           # Inspector's web page: call any tool with a form
 ```

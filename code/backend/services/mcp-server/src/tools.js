@@ -32,6 +32,35 @@ export function describeError(res) {
 // What the client gets back: the JSON on success, a readable error otherwise.
 const toText = (res) => (res.ok ? JSON.stringify(res.data) : describeError(res));
 
+// A recommendation repeats its book's catalog details; keep what the model needs
+const slimRecommendation = (r) => ({
+  id: r.id,
+  workId: r.workId,
+  title: r.book?.title ?? null,
+  authors: r.book?.authors ?? [],
+  explanation: r.explanation,
+  request: r.request,
+  status: r.status,
+  ...(r.reason && { reason: r.reason }),
+  createdAt: r.createdAt,
+  ...(r.decidedAt && { decidedAt: r.decidedAt }),
+});
+
+// Accept/reject: the Recommendation service's 404 and 409 mean more than the shared messages say
+function decisionText(res) {
+  if (res.ok) return JSON.stringify(slimRecommendation(res.data));
+  const message = res.data?.error || '';
+  if (res.status === 404) {
+    return `Error 404 (not found): ${message}. Do not guess ids: use list_my_recommendations for recommendation ids ` +
+      'and list_my_shelves for shelf ids.';
+  }
+  if (res.status === 409) {
+    return `Error 409 (conflict): ${message}. Either the recommendation was already accepted or rejected, or the book ` +
+      'is already on that shelf (the recommendation then stays proposed). Tell the user; do not retry the same call.';
+  }
+  return describeError(res);
+}
+
 export const tools = [
   // ----- Catalog (Faiz's service): GET /api/books/search (operationId: searchBooks) -----
   {
@@ -181,21 +210,62 @@ export const tools = [
       const query = status ? `?status=${encodeURIComponent(status)}` : '';
       const res = await callApi({ path: `/api/recommendations${query}`, tool: 'list_my_recommendations' });
       if (!res.ok) return describeError(res);
-      // The full list repeats each book's catalog details; keep what the model needs
       const all = res.data.recommendations;
-      const recommendations = all.slice(0, limit).map((r) => ({
-        id: r.id,
-        workId: r.workId,
-        title: r.book?.title ?? null,
-        authors: r.book?.authors ?? [],
-        explanation: r.explanation,
-        request: r.request,
-        status: r.status,
-        ...(r.reason && { reason: r.reason }),
-        createdAt: r.createdAt,
-        ...(r.decidedAt && { decidedAt: r.decidedAt }),
-      }));
+      const recommendations = all.slice(0, limit).map(slimRecommendation);
       return JSON.stringify({ total: all.length, shown: recommendations.length, recommendations });
     },
+  },
+
+  // ----- Recommendation (Jacob): PATCH /api/recommendations/{id} (operationId: decideRecommendation) -----
+  {
+    definition: {
+      name: 'accept_recommendation',
+      description:
+        "Accept one of the AI concierge's recommendations: the book is added to one of the user's shelves (as " +
+        "wantToRead) and the recommendation is marked accepted. This changes the user's data: only use it when the " +
+        'user asked for it. Needs a proposed recommendation id (from list_my_recommendations) and a real shelf id ' +
+        '(from list_my_shelves). If the book is already on that shelf, nothing changes and the recommendation stays proposed.',
+      parameters: {
+        type: 'object',
+        properties: {
+          recommendationId: { type: 'integer', minimum: 1, description: 'The recommendation id from list_my_recommendations.' },
+          shelfId: { type: 'integer', minimum: 1, description: 'The shelf to add the book to, from list_my_shelves.' },
+        },
+        required: ['recommendationId', 'shelfId'],
+      },
+    },
+    run: async ({ recommendationId, shelfId }) =>
+      decisionText(await callApi({
+        method: 'PATCH',
+        path: `/api/recommendations/${encodeURIComponent(recommendationId)}`,
+        body: { status: 'accepted', shelfId },
+        tool: 'accept_recommendation',
+      })),
+  },
+
+  // ----- Recommendation (Jacob): PATCH /api/recommendations/{id} (operationId: decideRecommendation) -----
+  {
+    definition: {
+      name: 'reject_recommendation',
+      description:
+        "Reject one of the AI concierge's recommendations. This changes the user's data: only use it when the user " +
+        'asked for it. notInterested means the concierge never suggests that book again; notNow means not for 14 ' +
+        'days. Needs a proposed recommendation id (from list_my_recommendations).',
+      parameters: {
+        type: 'object',
+        properties: {
+          recommendationId: { type: 'integer', minimum: 1, description: 'The recommendation id from list_my_recommendations.' },
+          reason: { type: 'string', enum: ['notInterested', 'notNow'], description: 'Why the user rejected it (default notInterested).' },
+        },
+        required: ['recommendationId'],
+      },
+    },
+    run: async ({ recommendationId, reason = 'notInterested' }) =>
+      decisionText(await callApi({
+        method: 'PATCH',
+        path: `/api/recommendations/${encodeURIComponent(recommendationId)}`,
+        body: { status: 'rejected', reason },
+        tool: 'reject_recommendation',
+      })),
   },
 ];
