@@ -117,7 +117,7 @@ paths:
               examples:
                 followUp:
                   summary: The request is too vague
-                  value: { followUpQuestion: Which genre are you in the mood for?, picks: [], toolsUsed: [getReadingHistory], mode: live, saved: false, cached: false }
+                  value: { followUpQuestion: "Which genre are you in the mood for?", picks: [], toolsUsed: [getReadingHistory], mode: live, saved: false, cached: false }
                 noMatches:
                   summary: Nothing new matched
                   value: { followUpQuestion: null, picks: [], message: No new matches found; try a broader request, toolsUsed: [getReadingHistory, searchBooks], mode: live, saved: false, cached: false }
