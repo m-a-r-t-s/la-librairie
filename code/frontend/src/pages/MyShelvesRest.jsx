@@ -1,9 +1,9 @@
-// La LibrAIrie - My Shelves, REST version (owner: Martha). FOR COMPARISON ONLY, not a user feature.
+d// La LibrAIrie - My Shelves, REST version (owner: Martha). FOR COMPARISON ONLY, not a user feature.
 //
 // Loads the same shelves as MyShelves.jsx, but the way the Phase II design planned it
 // (Phase II design document, section 4.2): straight from the browser with REST,
 //   1 request for the shelf list + 1 request per shelf (the monolith includes book details).
-// The final report (section 4.2) compares the two in Chrome DevTools: requests, size, time.
+// The final report (section 4.2) compares the two in the Safari Web Inspector: requests, size, time.
 // Read-only. To open it in the app, add one route: <Route path="/shelves/rest" element={<MyShelvesRest />} />
 import { useEffect, useState } from 'react';
 import { getToken } from '../lib/graphql';

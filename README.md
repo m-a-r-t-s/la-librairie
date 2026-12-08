@@ -25,6 +25,8 @@ Each service has its own folder and README with its setup, configuration, and te
 | Reading Stats service | [`reading-stats-service/`](code/backend/services/reading-stats-service/) | Per-user reading statistics (from the monolith's history) and the saved My Reading Year | Faiz | Running: stats per year, My Reading Year cache |
 | Metrics service | [`metrics-service/`](code/backend/services/metrics-service/) | Request and AI usage metrics for the dashboard, in memory | Faiz | Running: request and AI events, summary and time series (admin) |
 | Frontend | [`frontend/`](code/frontend/) | React app | Faiz (My Shelves page: Martha; AI pages: Jacob) | Running: app shell, login, routes, Search, My Shelves, AI Recommendations, My Reading Year, Reading Stats and the live Analytics dashboard |
+| MCP server (bonus) | [`mcp-server/`](code/backend/services/mcp-server/) | Nine of our operations as MCP tools, each one REST call through the gateway with a JWT | Martha (tools: Faiz, Jacob) | Running: stdio, tested with MCP Inspector |
+| Agent (bonus) | [`agent/`](code/backend/services/agent/) | Goal-driven loop over the MCP server's tools, with a step cap, tool allowlist, confirmation before any change and a step log | Faiz | Running: Groq or mock planner; 27 tests |
 
 ## Project structure
 
