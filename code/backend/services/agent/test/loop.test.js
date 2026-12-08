@@ -227,6 +227,43 @@ test('compactResult drops cover and timestamp fields and shortens long text; err
   assert.equal(compactResult('Error 404 (not found): x'), 'Error 404 (not found): x');
 });
 
+// Like a real Open Library search: 10 books with many long subjects (about 5,000 characters)
+const longSearch = () => ({
+  query: { subject: 'fantasy', limit: 10 }, count: 10, source: 'openlibrary',
+  results: Array.from({ length: 10 }, (_, i) => ({
+    workId: `OL${8400950 + i}W`, title: `Fantasy Book ${i}`, authors: ['Some Author'], firstPublishYear: 2001, pageCount: 500,
+    subjects: Array.from({ length: 10 }, (_, j) => `Fiction, fantasy, subject number ${j}`),
+  })),
+});
+
+test('compactResult keeps a long result valid JSON by keeping fewer items, never cut mid-text', () => {
+  const text = JSON.stringify(longSearch());
+  assert.ok(text.length > 2500);
+  const out = compactResult(text);
+  assert.ok(out.length <= 2500);
+  const data = JSON.parse(out); // throws if the JSON was cut
+  assert.ok(data.results.length >= 3);
+  assert.ok(data.results.every((b) => b.workId && b.subjects.length <= 5));
+});
+
+test('compactResult keeps all 12 months of reading stats', () => {
+  const stats = { year: 2026, monthly: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, booksRead: 0, pagesRead: 0 })) };
+  assert.equal(JSON.parse(compactResult(JSON.stringify(stats))).monthly.length, 12);
+});
+
+test('mock planner works with real-sized search results', async () => {
+  const mcp = fakeMcp();
+  const search = mcp.callTool.bind(mcp);
+  mcp.callTool = async (req) => (req.name === 'search_books'
+    ? (mcp.calls.push({ name: req.name, args: req.arguments }), { content: [{ type: 'text', text: JSON.stringify(longSearch()) }], isError: false })
+    : search(req));
+  const result = await runAgent({
+    goal: 'Find me a fantasy book I have not read yet and add it to my To Read shelf', llm: createMockLlm(), mcp, log: quietLog(), allowWrites: true,
+  });
+  assert.equal(result.status, 'done');
+  assert.deepEqual(mcp.calls.at(-1), { name: 'add_book_to_shelf', args: { shelfId: 2, workId: 'OL8400950W', status: 'wantToRead' } });
+});
+
 test('buildAllowlist never includes accept/reject_recommendation', () => {
   for (const allowWrites of [false, true]) {
     const list = buildAllowlist({ allowWrites });

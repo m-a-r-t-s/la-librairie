@@ -18,7 +18,7 @@ const SUBJECTS = [
 ];
 
 const parse = (text) => {
-  try { return JSON.parse(text); } catch { return { error: text }; }
+  try { return JSON.parse(text); } catch { return { error: text.slice(0, 200) }; }
 };
 
 const call = (name, args = {}) => ({

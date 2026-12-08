@@ -40,20 +40,30 @@ export const toOpenAiTools = (mcpTools) =>
 
 const DROP_KEYS = new Set(['coverUrl', 'coverId', 'createdAt', 'updatedAt', 'addedAt']);
 
-function slim(value) {
-  if (Array.isArray(value)) return value.slice(0, 10).map(slim);
+// Lists inside an item (a book's subjects, authors) keep at most 5 entries; the outer lists keep `items`
+function slim(value, items, depth = 0) {
+  if (Array.isArray(value)) return value.slice(0, depth > 1 ? Math.min(items, 5) : items).map((v) => slim(v, items, depth + 1));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).filter(([k]) => !DROP_KEYS.has(k)).map(([k, v]) => [k, slim(v)]));
+    return Object.fromEntries(Object.entries(value).filter(([k]) => !DROP_KEYS.has(k)).map(([k, v]) => [k, slim(v, items, depth + 1)]));
   }
-  if (typeof value === 'string' && value.length > 400) return `${value.slice(0, 400)}...`;
+  if (typeof value === 'string' && value.length > 300) return `${value.slice(0, 300)}...`;
   return value;
 }
 
-/** Shortens a tool result for the model: drops cover/timestamp fields, long text and long lists. */
+/**
+ * Shortens a tool result for the model: drops cover/timestamp fields, long text and long lists.
+ * JSON stays valid JSON: if it is still too long, lists keep fewer items (12, 6, 3, then 1; 12 so a year of monthly stats stays whole).
+ */
 export function compactResult(text) {
-  let out = text;
-  try { out = JSON.stringify(slim(JSON.parse(text))); } catch { /* not JSON (an error message): keep it */ }
-  return out.length > RESULT_CHARS ? `${out.slice(0, RESULT_CHARS)}... (trimmed)` : out;
+  let data;
+  try { data = JSON.parse(text); } catch { /* not JSON (an error message) */ }
+  if (data !== undefined) {
+    for (const items of [12, 6, 3, 1]) {
+      const out = JSON.stringify(slim(data, items));
+      if (out.length <= RESULT_CHARS) return out;
+    }
+  }
+  return text.length > RESULT_CHARS ? `${text.slice(0, RESULT_CHARS)}... (trimmed)` : text;
 }
 
 const resultText = (res) => (res.content ?? []).map((c) => c.text ?? '').join('\n');
