@@ -4,6 +4,7 @@
 //   - iteration cap: at most maxSteps model turns, then the run stops (status "cap")
 //   - tool allowlist: the model only sees allowlisted tools, and every call is checked again
 //   - write limit: at most maxWrites calls that change data (add_book_to_shelf) per run
+//   - confirmation: before any change, confirm() asks the user; a "no" means the call never runs
 //   - at most MAX_CALLS_PER_STEP tool calls per model turn
 //   - every step is logged (model turn, each tool call with its arguments, result and timing)
 import { buildAllowlist, isWriteTool } from './allowlist.js';
@@ -73,11 +74,13 @@ const resultText = (res) => (res.content ?? []).map((c) => c.text ?? '').join('\
  *   llm: { name, chat({ messages, tools }) -> { content, tool_calls, usage? } }
  *   mcp: { listTools(), callTool({ name, arguments }) }   (an MCP Client, or a fake in the tests)
  *   log: from createLogger()
+ *   confirm: async ({ tool, args, reason }) -> true/false, asked before every call that changes data
+ *            (the command line asks in the terminal; without confirm, allowWrites alone allows it)
  * Returns { status: 'done' | 'cap' | 'error', answer, steps, toolCalls, writes }.
  */
 export async function runAgent({
   goal, llm, mcp, log,
-  allowWrites = false, maxSteps = DEFAULT_MAX_STEPS, maxWrites = 1,
+  allowWrites = false, maxSteps = DEFAULT_MAX_STEPS, maxWrites = 1, confirm = null,
   today = new Date().toISOString().slice(0, 10),
 }) {
   if (!goal?.trim()) throw new Error('Give the agent a goal.');
@@ -101,6 +104,14 @@ export async function runAgent({
   ];
   let toolCalls = 0;
   let writes = 0;
+
+  // Asks the user before a change and logs the answer; an error while asking counts as "no"
+  const confirmWrite = async ({ step, name, args, reason }) => {
+    let approved = false;
+    try { approved = (await confirm({ tool: name, args, reason: reason || '' })) === true; } catch { approved = false; }
+    log({ event: 'confirm', step, tool: name, args, approved });
+    return approved;
+  };
 
   for (let step = 1; step <= maxSteps; step++) {
     const started = Date.now();
@@ -149,6 +160,8 @@ export async function runAgent({
         content = refuse(`the tool "${name}" is not allowed for this agent. Allowed tools: ${[...allowlist].join(', ')}.`);
       } else if (isWriteTool(name) && writes >= maxWrites) {
         content = refuse(`this run may change the user's data at most ${maxWrites} time(s), and that limit is reached.`);
+      } else if (isWriteTool(name) && confirm && !(await confirmWrite({ step, name, args, reason: reply.content }))) {
+        content = refuse('the user said no to this change. Do not try it again; tell the user what you would have done.');
       } else {
         const t0 = Date.now();
         let ok = false;

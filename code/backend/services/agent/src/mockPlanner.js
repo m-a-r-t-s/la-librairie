@@ -7,7 +7,7 @@
 //   2. get_shelf for each shelf              (which books the user already has)
 //   3. search_books by subject               (the subject in the goal, else the user's top subject)
 //   4. get_book_details on the first result that is not on a shelf yet
-//   5. add_book_to_shelf, only if that tool is allowed in this run
+//   5. add_book_to_shelf, only if that tool is allowed in this run (the user still confirms it)
 //   6. a final answer
 // It decides from the tool results, so a shelf that does not exist or a failed call changes what it does.
 // A real model (Groq) handles any goal; this planner only knows this one.
@@ -104,11 +104,14 @@ export function createMockLlm() {
           }
           phase = 'done';
           state.summary = { book, why };
-          return { content: `Adding it to your "${target.name}" shelf.`, tool_calls: [call('add_book_to_shelf', { shelfId: target.id, workId: picked.workId, status: 'wantToRead' })] };
+          return { content: `Adding ${book} to your "${target.name}" shelf.`, tool_calls: [call('add_book_to_shelf', { shelfId: target.id, workId: picked.workId, status: 'wantToRead' })] };
         }
 
         default: {
           const added = results.add_book_to_shelf?.[0];
+          if (/said no/.test(added?.error ?? '')) {
+            return final(`I picked ${state.summary.book}. ${state.summary.why} You said no, so I did not add it to "${target.name}".`);
+          }
           if (added?.error) return final(`I picked ${state.summary.book}, but adding it to "${target.name}" failed: ${added.error}`);
           return final(`Added ${state.summary.book} to your "${target.name}" shelf as want to read. ${state.summary.why}`);
         }

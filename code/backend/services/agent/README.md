@@ -23,9 +23,10 @@ The agent never talks to the services or the database directly.
 | Iteration cap | At most `--max-steps` model turns (default 8, `AGENT_MAX_STEPS`, 1–20). The run then stops with status `cap` and exit code 2. |
 | Tool allowlist | `src/allowlist.js`. The model only sees allowlisted tools, and every call is checked again before it runs; anything else is refused, logged as `BLOCKED`, and the model is told why. |
 | Read-only by default | Read tools: `search_books`, `get_book_details`, `list_my_shelves`, `get_shelf`, `get_reading_stats`, `list_my_recommendations`. `add_book_to_shelf` only with `--allow-writes`. `accept_recommendation` and `reject_recommendation` are never allowed: deciding on the concierge's recommendations is the user's call. |
+| Confirmation | Before any change, the agent shows what it wants to do and asks `Allow this change? (y/N)`. Only "y" runs it; "no" (or no terminal to ask) means the call never runs, and the model is told. `--yes` approves without asking, for scripts. |
 | Write limit | At most 1 change per run, even with `--allow-writes`. |
 | Calls per step | At most 4 tool calls per model turn. |
-| Step log | Every step goes to `logs/agent-<runId>.jsonl` (one JSON object per event) and to the terminal: the model turn (tools picked, time, tokens), each tool call (arguments, ok or error, time, result), blocked calls, the end. |
+| Step log | Every step goes to `logs/agent-<runId>.jsonl` (one JSON object per event) and to the terminal: the model turn (tools picked, time, tokens), each tool call (arguments, ok or error, time, result), the user's answer to each confirmation, blocked calls, the end. |
 
 ## The model
 
@@ -48,14 +49,14 @@ cd code
 npm install                                 # once: installs the agent and the MCP server
 cd backend/services/agent
 cp .env.example .env                        # optional: put your Groq key in LLM_API_KEY
-npm run demo                                # the demo goal, may add one book
+npm run demo                                # the demo goal, may add one book (asks you first)
 npm run demo:read-only                      # the same goal, may only look
 node src/agent.js "How many pages did I read in 2026, and what is my top subject?"
 node src/agent.js "Which books on my Favorites shelf did I rate 5?" --max-steps 4
-npm test                                    # the loop and guardrail tests (no network)
+npm test                                    # 27 tests of the loop and guardrails (no network)
 ```
 
-Options: `--max-steps N`, `--allow-writes`, `--mock`. The answer is printed on stdout; the step log
+Options: `--max-steps N`, `--allow-writes`, `--yes`, `--mock`. The answer is printed on stdout; the step log
 on stderr.
 
 ## Example run (mock planner)
@@ -72,6 +73,10 @@ on stderr.
 [step 4] model -> get_book_details (0 ms)
 [step 4]   get_book_details {"workId":"OL45804W"} -> ok (5 ms) ...
 [step 5] model -> add_book_to_shelf (0 ms)
+
+  The agent: Adding "The Name of the Wind" by Patrick Rothfuss (2007), workId OL45804W to your "To Read" shelf.
+  It wants to call add_book_to_shelf {"shelfId":2,"workId":"OL45804W","status":"wantToRead"}. Allow this change? (y/N) y
+[step 5]   user APPROVED add_book_to_shelf {"shelfId":2,"workId":"OL45804W","status":"wantToRead"}
 [step 5]   add_book_to_shelf {"shelfId":2,"workId":"OL45804W","status":"wantToRead"} -> ok (6 ms) ...
 [step 6] model -> final answer (0 ms)
 [agent] done after 6 step(s), 8 tool call(s)
@@ -89,4 +94,4 @@ Added "The Name of the Wind" by Patrick Rothfuss (2007), workId OL45804W to your
 | `src/llm.js` | Groq client (tool calling, retries) and model selection |
 | `src/mockPlanner.js` | The offline stand-in for the model |
 | `src/log.js` | The step log (JSONL file and terminal) |
-| `test/loop.test.js` | Tests for the loop, cap, allowlist, write limit, logging, mock planner and Groq client |
+| `test/loop.test.js` | Tests for the loop, cap, allowlist, confirmation, write limit, logging, mock planner and Groq client |

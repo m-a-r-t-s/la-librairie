@@ -182,6 +182,46 @@ test('write limit: with allowWrites, only one change per run', async () => {
   assert.match(log.entries.find((e) => e.event === 'blocked').reason, /at most 1/);
 });
 
+test('confirmation: the user is asked before a change; "yes" runs it and the answer is logged', async () => {
+  const mcp = fakeMcp();
+  const log = quietLog();
+  const asked = [];
+  const llm = scriptedLlm([
+    { content: 'Adding it to To Read.', tool_calls: [toolCall('add_book_to_shelf', { shelfId: 2, workId: 'OL45804W' })] },
+    { content: 'done', tool_calls: [] },
+  ]);
+  const result = await runAgent({ goal: 'g', llm, mcp, log, allowWrites: true, confirm: async (q) => { asked.push(q); return true; } });
+
+  assert.deepEqual(asked, [{ tool: 'add_book_to_shelf', args: { shelfId: 2, workId: 'OL45804W' }, reason: 'Adding it to To Read.' }]);
+  assert.equal(result.writes, 1);
+  assert.equal(mcp.calls.length, 1);
+  assert.equal(log.entries.find((e) => e.event === 'confirm').approved, true);
+});
+
+test('confirmation: "no" (or an error while asking) means the change never runs, and the model is told', async () => {
+  for (const confirm of [async () => false, async () => { throw new Error('no terminal'); }]) {
+    const mcp = fakeMcp();
+    const log = quietLog();
+    const llm = scriptedLlm([
+      { content: '', tool_calls: [toolCall('add_book_to_shelf', { shelfId: 2, workId: 'OL45804W' })] },
+      { content: 'OK, I did not add it.', tool_calls: [] },
+    ]);
+    const result = await runAgent({ goal: 'g', llm, mcp, log, allowWrites: true, confirm });
+
+    assert.equal(mcp.calls.length, 0);
+    assert.equal(result.writes, 0);
+    assert.equal(log.entries.find((e) => e.event === 'confirm').approved, false);
+    assert.match(llm.seen[1].messages.at(-1).content, /said no/);
+  }
+});
+
+test('confirmation is only asked for changes, never for read tools', async () => {
+  let asked = 0;
+  const llm = scriptedLlm([{ content: '', tool_calls: [toolCall('list_my_shelves'), toolCall('get_shelf', { shelfId: 1 })] }, { content: 'ok', tool_calls: [] }]);
+  await runAgent({ goal: 'g', llm, mcp: fakeMcp(), log: quietLog(), allowWrites: true, confirm: async () => { asked += 1; return true; } });
+  assert.equal(asked, 0);
+});
+
 test(`at most ${MAX_CALLS_PER_STEP} tool calls run per step; extra calls get an answer but do not run`, async () => {
   const mcp = fakeMcp();
   const many = Array.from({ length: MAX_CALLS_PER_STEP + 2 }, (_, i) => toolCall('get_shelf', { shelfId: (i % 3) + 1 }));
@@ -299,6 +339,18 @@ test('mock planner read-only: picks the same book but does not add it, and says 
   assert.equal(result.status, 'done');
   assert.ok(!mcp.calls.some((c) => c.name === 'add_book_to_shelf'));
   assert.match(result.answer, /The Name of the Wind.*read-only/);
+});
+
+test('mock planner: when the user says no, it names the book and says it did not add it', async () => {
+  const mcp = fakeMcp();
+  let reason;
+  const result = await runAgent({
+    goal: 'Find me a fantasy book I have not read yet and add it to my To Read shelf', llm: createMockLlm(), mcp, log: quietLog(),
+    allowWrites: true, confirm: async (q) => { reason = q.reason; return false; },
+  });
+  assert.match(reason, /The Name of the Wind/);
+  assert.ok(!mcp.calls.some((c) => c.name === 'add_book_to_shelf'));
+  assert.match(result.answer, /The Name of the Wind.*You said no/);
 });
 
 test('mock planner reports a failed add instead of claiming success', async () => {

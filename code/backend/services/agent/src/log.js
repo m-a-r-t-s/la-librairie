@@ -27,6 +27,8 @@ function readable(e) {
       return `[agent] done after ${e.steps} step(s), ${e.toolCalls} tool call(s)`;
     case 'cap':
       return `[agent] STOPPED: reached the cap of ${e.maxSteps} steps without a final answer`;
+    case 'confirm':
+      return `${step}  user ${e.approved ? 'APPROVED' : 'DECLINED'} ${e.tool} ${short(e.args, 100)}`;
     case 'wait':
       return `[agent] model API: ${e.reason}, waiting ${e.seconds} s and trying again`;
     case 'error':
