@@ -44,9 +44,11 @@ la-librairie/
 │   │   │   ├── Dockerfile, .dockerignore
 │   │   │   └── .env.example  Variables for running the monolith without Docker
 │   │   └── services/
+│   │       ├── agent/                   Reading agent (bonus): goal-driven loop over the MCP tools
 │   │       ├── ai-service/              AI Reading Concierge and My Reading Year (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── catalog-service/         Book search and details (openapi.yaml, Swagger UI at /api-docs)
 │   │       ├── graphql-service/         GraphQL API for My Shelves
+│   │       ├── mcp-server/              MCP server (bonus): nine operations as MCP tools
 │   │       ├── metrics-service/         Request and AI usage metrics
 │   │       ├── reading-stats-service/   Per-user reading statistics
 │   │       └── recommendation-service/  AI picks and the user's decisions
@@ -56,6 +58,7 @@ la-librairie/
 │   └── tests/                invalid_samples.sql: inserts the constraints must reject
 ├── tests/                    Postman collections and Newman results (tests/results/)
 ├── deploy/                   deploy.txt (GCP), Render notes, screenshots, Kubernetes (k8s/local, k8s/cloud)
+├── scripts/                  check-clean-clone.sh: clones, starts and tests a fresh copy
 └── docs/
     ├── contracts.md          Service contracts: names, ports, JWT, errors, routes, APIs
     ├── graphql/              schema.graphql and example-queries.md
