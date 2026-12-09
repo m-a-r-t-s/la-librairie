@@ -343,6 +343,7 @@ The free instance sleeps when idle, so the first request may take up to a minute
 - `newman-ai.png`: the AI service through the gateway (live mode, Groq): the Reading Concierge (picks saved as recommendations, the cached repeat, 401s and 400s) and My Reading Year (this year, the saved repeat, a year with no books, 400s, 401); 15 requests, all 43 assertions passing
 - `newman-reading-stats.png`: Reading Stats through the gateway: stats per year, the saved My Reading Year, 400s, 401s and 404s; 17 requests, all 45 assertions passing
 - `newman-metrics.png`: the dashboard data through the gateway: summary and time series, window and bucket validation, admins only (401, 403), /internal not routed; 15 requests, all 44 assertions passing
+- `newman-recommendation.png`: the Recommendation service through the gateway: listing, accepting onto a shelf and rejecting, 400s, 401, 404s (someone else's recommendation, a shelf that isn't mine) and 409s (already decided, book already on the shelf), then cleanup; 22 requests, all 39 assertions passing
 
 ## Credits and sources
 
