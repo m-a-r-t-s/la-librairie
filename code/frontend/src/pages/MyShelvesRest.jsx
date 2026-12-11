@@ -1,4 +1,4 @@
-d// La LibrAIrie - My Shelves, REST version (owner: Martha). FOR COMPARISON ONLY, not a user feature.
+// La LibrAIrie - My Shelves, REST version (owner: Martha). FOR COMPARISON ONLY, not a user feature.
 //
 // Loads the same shelves as MyShelves.jsx, but the way the Phase II design planned it
 // (Phase II design document, section 4.2): straight from the browser with REST,
